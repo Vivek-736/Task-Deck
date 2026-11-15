@@ -69,10 +69,12 @@ personal-agent-dashboard/
 │   │       └── [...better-auth]/
 │   │           └── route.ts           # Better-Auth catch-all API handler (GET, POST)
 │   ├── globals.css                    # Tailwind CSS v4 setup & theme variables
-│   ├── layout.tsx                     # Root layout with HTML/body tags and metadata
-│   └── page.tsx                       # Current landing page / hero template
+│   ├── layout.tsx                     # Root layout with Roboto_Condensed font, ThemeProvider, metadata & favicon
+│   └── page.tsx                       # TaskDeck landing page (Made by Vivek, interactive terminal, features, 7-step flow)
 │
 ├── components/
+│   ├── theme-provider.tsx             # Next-themes client provider (light theme default)
+│   ├── theme-toggle.tsx               # Header Sun/Moon light/dark mode switch
 │   └── ui/                            # Full Shadcn UI component suite (base-nova)
 │       ├── accordion.tsx              # Accordion component
 │       ├── alert.tsx / alert-dialog.tsx
@@ -143,6 +145,9 @@ personal-agent-dashboard/
 │   ├── highlighter.tsx                # Shiki highlighter core with lazy language loaders
 │   └── utils.ts                       # ClassName merger `cn()` (`clsx` + `tailwind-merge`)
 │
+├── public/                            # Static assets
+│   ├── favicon.svg                    # TaskDeck brand favicon with blue color theme
+│   └── favion.svg                     # Direct SVG alias
 ├── .env                               # Environment variables (DB credentials, App URL, Auth Secret)
 ├── .gitignore                         # Standard git ignore (.next, node_modules, etc.)
 ├── components.json                    # Shadcn configuration (base-nova, lucide, aliases)
@@ -230,7 +235,7 @@ BETTER_AUTH_URL=http://localhost:3000
 
 ### ✅ Completed
 - [x] Initialized Next.js 16 app with React 19, TypeScript, and Turbopack.
-- [x] Configured Tailwind CSS v4 and `globals.css` with dark/light theme tokens.
+- [x] Configured Tailwind CSS v4 and `globals.css` with dark/light theme tokens and `Roboto_Condensed` typography.
 - [x] Installed and configured complete suite of Shadcn UI (`base-nova` style) components in `components/ui/`.
 - [x] Set up Drizzle ORM and `drizzle.config.ts` targeting PostgreSQL with `postgres.js`.
 - [x] Set up Better-Auth server configuration (`lib/auth.ts`), client (`lib/auth-client.ts`), and route handler (`app/api/auth/[...better-auth]/route.ts`).
@@ -239,6 +244,13 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Created `docs/flow.md` with complete 7-step sequence diagrams and state flows.
 - [x] Created `docs/docs.md` with technical architecture specifications.
 - [x] Hooked docs and app description at the very top of `AGENTS.md`.
+- [x] Created `public/favicon.svg` (and `favion.svg`) with blue color theme.
+- [x] Created `components/theme-provider.tsx` and `components/theme-toggle.tsx` (Light theme by default with header toggle).
+- [x] Updated `app/layout.tsx` with `Roboto_Condensed` font, blue theme, TaskDeck metadata, and favicon links.
+- [x] Built TaskDeck Landing Page in `app/page.tsx` ("Made by Vivek", feature showcase, agent terminal simulation, 7-step lifecycle, architecture integration).
+- [x] Redesigned Hero Section component matching exact Mac/Browser mockup with Agent Fleet Sidebar, Revenue Bar Chart, 73% Donut Goal gauge, Needs-a-reply email triage list, and Today's interactive checklist.
+- [x] Added floating interactive cards for "Needs your approval" Slack dispatch and "Sales Owl" widget recommendation dialog.
+- [x] Completely removed scrollbars across all browsers and elements in `app/globals.css`.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Better-Auth Drizzle Integration:** Add Better-Auth schema tables to `db/schema.ts` and link `drizzleAdapter(db, { provider: "pg" })`.
