@@ -1,17 +1,37 @@
 # 🤖 AGENTS.md — Personal Agent Dashboard (Task-Deck)
 
-> **CRITICAL INSTRUCTION FOR ALL AI AGENTS IN NEW SESSIONS:**
-> ⚠️ **DO NOT SCAN OR RECURSIVELY SEARCH THE PROJECT DIRECTORY!**
-> Do **NOT** run `Get-ChildItem -Recurse`, `dir /s`, `find .`, `tree`, or similar commands. Doing so wastes thousands of tokens, causes timeouts on `node_modules` / `.next`, and is unnecessary.
-> **All project architecture, file maps, tech stack details, and current progress are maintained in this document.** Read this file first, inspect only specific target files as needed, and keep this file updated as you build.
+## 📖 Application Description & Vision
+
+> **Task-Deck (Personal Agent Dashboard)** is an autonomous full-stack AI agent operations and monitoring platform built with Next.js 16, React 19, Better-Auth, Drizzle ORM, and Tailwind CSS v4.
+> It allows users to create personalized AI agents, bring their own LLM subscriptions (BYOK for Claude, ChatGPT, Cursor, Ollama) or use platform agents, automate complex workflows using external integrations (Gmail, Calendar, Analytics, APIs) and sandboxed cloud browser automation, and automatically turn repetitive tasks into smart, customizable dashboard widgets (charts, metrics, logs) that can be freely organized on a drag-and-drop canvas and reused within dedicated agent workspaces.
 
 ---
 
-## 📌 Project Overview
-- **Project Name:** `personal-agent-dashboard` (Repo / Working Title: `Task-Deck`)
-- **Type:** Full-stack SaaS & Personal AI Agent Dashboard
-- **Goal:** A modern dashboard to monitor, orchestrate, and manage autonomous AI agents, tasks, and scheduled workflows with authenticated access and persistent storage.
-- **Current Version:** `0.1.0` (Foundation & Initial Scaffold)
+## ⚡ MANDATORY FIRST STEP FOR ALL AI AGENTS
+
+> 🚨 **CRITICAL INSTRUCTION — DO NOT SCAN THE PROJECT DIRECTORY!**
+> Do **NOT** run `Get-ChildItem -Recurse`, `dir /s`, `find .`, `tree`, or similar commands. Doing so wastes thousands of tokens, causes timeouts on `node_modules` / `.next`, and slows down execution.
+> 
+> **BEFORE PERFORMING ANY TASK, READ THE FOLLOWING ARCHITECTURE & FLOW DOCS:**
+> 1. 📘 **Application Architecture & Technical Specs:** [docs/docs.md](file:///D:/FY_Projects/personal-agent-dashboard/docs/docs.md)
+> 2. 🔄 **End-to-End Application Flow & Sequence Charts:** [docs/flow.md](file:///D:/FY_Projects/personal-agent-dashboard/docs/flow.md)
+> 3. 🖼️ **Visual Architecture Diagram:** [docs/architecture-diagram.png](file:///D:/FY_Projects/personal-agent-dashboard/docs/architecture-diagram.png)
+> 
+> All required context, folder maps, schema designs, and instructions are already documented below and in the `docs/` folder.
+
+---
+
+## 🔄 The 7-Step Core Application Flow Summary
+
+1. **Create Agent:** User defines agent persona, name, avatar, system instructions, and tool permission scopes.
+2. **Connect Model (Choose One):**
+   - *Option A (BYOK):* Connect own subscription (Claude, ChatGPT, Cursor, Ollama, Custom API).
+   - *Option B (Platform Managed):* Use default platform-provided agent quota.
+3. **Chat / Automate:** User interacts via chat or sets scheduled recurring jobs (cron) via the AI Agent Core (Memory, Task Orchestrator, Scheduler).
+4. **Use Tools & Browser (Execution Layer):** Dispatches actions to external integrations (Gmail, Calendar, Analytics, APIs, DB) and direct cloud browser automation (Playwright/Puppeteer web navigation and scraping).
+5. **Recommend Widgets:** The Widget Recommendation Engine detects repetitive task data structures and suggests 2–3 visual widget layouts (Bar Chart, Donut/Pie Chart, Metric Card).
+6. **Generate & Add to Dashboard:** Selected widget is compiled and placed onto the user's customizable, draggable main dashboard grid.
+7. **Reuse Inside Agent Page:** Widgets created by that agent automatically appear inside the agent's dedicated workspace alongside an integrated chat view.
 
 ---
 
@@ -37,6 +57,12 @@ Save tokens by referencing this directory map instead of scanning:
 
 ```text
 personal-agent-dashboard/
+├── docs/                              # Project Architecture & Flow Documentation
+│   ├── architecture-diagram.png       # High-resolution visual architecture diagram
+│   ├── architecture-diagram.jpg       # Image diagram copy
+│   ├── docs.md                        # Complete technical specs & architecture documentation
+│   └── flow.md                        # Detailed 7-step lifecycle & Mermaid sequence diagrams
+│
 ├── app/                               # Next.js 16 App Router
 │   ├── api/
 │   │   └── auth/
@@ -105,7 +131,7 @@ personal-agent-dashboard/
 │
 ├── db/                                # Database configuration & ORM schemas
 │   ├── index.ts                       # Drizzle client initialization with postgres-js
-│   └── schema.ts                      # Drizzle schema definitions (users, posts, etc.)
+│   └── schema.ts                      # Drizzle schema definitions (users, posts, agents, etc.)
 │
 ├── hooks/                             # Custom React hooks
 │   ├── use-highlighted-code.ts        # Streaming code syntax highlighting hook (Shiki)
@@ -120,6 +146,7 @@ personal-agent-dashboard/
 ├── .env                               # Environment variables (DB credentials, App URL, Auth Secret)
 ├── .gitignore                         # Standard git ignore (.next, node_modules, etc.)
 ├── components.json                    # Shadcn configuration (base-nova, lucide, aliases)
+├── docs.md                            # Quick root link to docs/docs.md
 ├── drizzle.config.ts                  # Drizzle Kit configuration (PostgreSQL dialect)
 ├── next.config.ts                     # Next.js 16 configuration
 ├── package.json                       # Dependencies, scripts, and package metadata
@@ -135,7 +162,7 @@ personal-agent-dashboard/
 - Uses `postgres` driver connected via `process.env.DATABASE_URL`.
 - Exports `db` (Drizzle client) and re-exports all schemas from `@/db/schema`.
 
-### Current Schemas (`db/schema.ts`)
+### Schemas (`db/schema.ts`)
 1. **`users` Table:**
    - `id`: `serial` primary key
    - `name`: `text`
@@ -147,6 +174,13 @@ personal-agent-dashboard/
    - `content`: `text`
    - `authorId`: `serial` references `users.id`
    - `createdAt`: `timestamp` (default now)
+
+### Target Schemas for Agent Operations (See `docs/docs.md`):
+- `agents` — Model provider, system prompt, avatar, credentials.
+- `agent_tools` — Gmail, Calendar, Browser, API keys.
+- `agent_schedules` — Cron expressions and automated execution triggers.
+- `task_runs` — Logs, statuses, duration, inputs/outputs.
+- `widgets` — Type, data source, config JSON, dashboard grid layout.
 
 ### Database Management Commands
 - `npm run db:generate` — Generate Drizzle SQL migration files into `./drizzle`
@@ -161,7 +195,6 @@ personal-agent-dashboard/
 - **Server:** `lib/auth.ts` initializes `betterAuth` with `emailAndPassword` enabled.
 - **Client:** `lib/auth-client.ts` exports `authClient = createAuthClient({ baseURL })`.
 - **API Handler:** `app/api/auth/[...better-auth]/route.ts` routes `GET` and `POST` through `toNextJsHandler(auth)`.
-- **Next Step for Auth:** Connect Better-Auth's Drizzle adapter with `db` and generate Better-Auth schema tables (user, session, account, verification).
 
 ---
 
@@ -202,28 +235,30 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Set up Drizzle ORM and `drizzle.config.ts` targeting PostgreSQL with `postgres.js`.
 - [x] Set up Better-Auth server configuration (`lib/auth.ts`), client (`lib/auth-client.ts`), and route handler (`app/api/auth/[...better-auth]/route.ts`).
 - [x] Implemented Shiki-based code highlighting with streaming support in `lib/highlighter.tsx` and `hooks/use-highlighted-code.ts`.
-- [x] Created `AGENTS.md` to prevent token-wasting directory scans in future AI agent sessions.
+- [x] Created `docs/architecture-diagram.png` (and `.jpg`) capturing system architecture.
+- [x] Created `docs/flow.md` with complete 7-step sequence diagrams and state flows.
+- [x] Created `docs/docs.md` with technical architecture specifications.
+- [x] Hooked docs and app description at the very top of `AGENTS.md`.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Better-Auth Drizzle Integration:** Add Better-Auth schema tables to `db/schema.ts` and link `drizzleAdapter(db, { provider: "pg" })`.
 - [ ] **Authentication Pages:** Implement `/sign-in` and `/sign-up` forms using the existing UI components (`components/ui/card.tsx`, `input.tsx`, `button.tsx`).
 - [ ] **Agent Dashboard Layout:** Build the main dashboard view (`/dashboard`) using `components/ui/sidebar.tsx`, `components/ui/resizable.tsx`, and `components/ui/card.tsx`.
 - [ ] **Agent Management & Task-Deck Schema:**
-  - Create tables for `agents` (name, status, system prompt, avatar, model, tools).
-  - Create tables for `tasks` / `runs` (agentId, status, logs, schedule, input, output).
-  - Create tables for `message_history` / `conversations`.
+  - Create tables for `agents`, `agent_tools`, `agent_schedules`, `task_runs`, and `widgets`.
 - [ ] **Chat & Execution Stream UI:** Leverage `components/ui/message.tsx`, `message-scroller.tsx`, `bubble.tsx`, and `hooks/use-highlighted-code.ts` for live agent interaction.
 
 ---
 
 ## 📝 Rules for Future Agents Working on This Repo
 
-1. **Do not scan the project files recursively:** Check this file (`AGENTS.md`) first to locate existing components, utilities, and routes.
-2. **Path Aliases:** Always use TypeScript aliases:
+1. **Read docs first:** Always read `docs/docs.md` and `docs/flow.md` before starting new tasks.
+2. **Do not scan the project files recursively:** Check this file (`AGENTS.md`) first to locate existing components, utilities, and routes.
+3. **Path Aliases:** Always use TypeScript aliases:
    - `@/components/*` for components
    - `@/components/ui/*` for base UI widgets
    - `@/lib/*` for helper functions and services
    - `@/hooks/*` for custom hooks
    - `@/db/*` for database client & schema
-3. **Styling:** Use Tailwind CSS classes. Use the `cn(...)` utility from `@/lib/utils` for conditional class joining.
-4. **Update `AGENTS.md`:** Whenever you create new tables, routes, pages, or add external integrations, append or update the relevant sections of this document!
+4. **Styling:** Use Tailwind CSS classes. Use the `cn(...)` utility from `@/lib/utils` for conditional class joining.
+5. **Update `AGENTS.md` & `docs/`:** Whenever you create new tables, routes, pages, or add external integrations, append or update the relevant sections of these documents!
