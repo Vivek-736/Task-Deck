@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { getSession } from "@/lib/cloudhike-auth";
 import { agents } from "@/db/schema";
+import { NextRequest, NextResponse } from "next/server";
 import { eq, desc } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { getSession } from "@/lib/cloudhike-auth";
 
 async function getAuthenticatedUser(req: NextRequest) {
   const cookieStore = await cookies();
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { name, model, provider, systemPrompt, avatar } = body;
+    const { name, model, provider, systemPrompt, avatar, color } = body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json(
@@ -76,10 +76,11 @@ export async function POST(req: NextRequest) {
         id: agentId,
         userId: user.id,
         name: name.trim(),
-        model: model || "claude-3-7-sonnet",
-        provider: provider || "anthropic",
+        model: model || "Kimi",
+        provider: provider || "custom",
         systemPrompt: systemPrompt || null,
-        avatar: avatar || "🤖",
+        avatar: avatar || "robot",
+        color: color || "#2563EB",
         status: "idle",
       })
       .returning();

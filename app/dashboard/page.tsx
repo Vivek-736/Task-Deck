@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AgentAvatar, AvatarId } from "@/components/agent-avatar";
 import {
   LayoutGrid,
   Home,
@@ -21,7 +22,7 @@ import {
   LogOut,
   Bot,
   User as UserIcon,
-  Sparkles,
+  UserRound,
   Layers,
   BarChart3,
   PieChart,
@@ -31,7 +32,9 @@ import {
   Code2,
   Loader2,
   X,
-  HelpCircle,
+  Palette,
+  FileText,
+  ImageIcon,
 } from "lucide-react";
 
 interface UserProfile {
@@ -56,9 +59,40 @@ interface AgentRecord {
   id: string;
   name: string;
   avatar?: string | null;
+  color?: string | null;
   model?: string;
+  provider?: string;
+  systemPrompt?: string | null;
   status?: string;
 }
+
+const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
+  { id: "robot", label: "Robot" },
+  { id: "sparkles", label: "Sparkles" },
+  { id: "headset", label: "Assistant" },
+  { id: "cloud", label: "Cloud Bot" },
+  { id: "cat", label: "Cat Bot" },
+];
+
+const COLOR_OPTIONS = [
+  { id: "blue", hex: "#2563EB", label: "Royal Blue" },
+  { id: "purple", hex: "#A855F7", label: "Lavender" },
+  { id: "teal", hex: "#2DD4BF", label: "Mint" },
+  { id: "sky", hex: "#60A5FA", label: "Sky Blue" },
+  { id: "orange", hex: "#FB923C", label: "Peach" },
+  { id: "pink", hex: "#F472B6", label: "Pink" },
+];
+
+const MODEL_OPTIONS = [
+  { id: "Kimi", name: "Kimi", desc: "Moonshot Kimi AI" },
+  { id: "Claude 3.7 Sonnet", name: "Claude 3.7 Sonnet", desc: "Anthropic BYOK" },
+  { id: "Claude 3.5 Sonnet", name: "Claude 3.5 Sonnet", desc: "Anthropic BYOK" },
+  { id: "ChatGPT (GPT-4o)", name: "ChatGPT (GPT-4o)", desc: "OpenAI BYOK" },
+  { id: "Codex", name: "Codex", desc: "OpenAI Codex" },
+  { id: "Cursor AI", name: "Cursor AI", desc: "Cursor Subscription" },
+  { id: "Ollama / Local", name: "Ollama / Local", desc: "Self-hosted Local LLM" },
+  { id: "Platform Default", name: "Platform Default", desc: "Built-in AI Assistant" },
+];
 
 // Icon helper function for dashboards
 function renderDashboardIcon(iconName: string, className = "h-4 w-4") {
@@ -102,9 +136,15 @@ export default function DashboardPage() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateAgentModal, setShowCreateAgentModal] = useState(false);
-  const [newAgentName, setNewAgentName] = useState("");
-  const [newAgentAvatar, setNewAgentAvatar] = useState("🤖");
+
+  // Agent Creation Dialog state
+  const [agentName, setAgentName] = useState("");
+  const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>("robot");
+  const [selectedColor, setSelectedColor] = useState("#2563EB");
+  const [selectedModel, setSelectedModel] = useState("Kimi");
+  const [instructions, setInstructions] = useState("");
   const [creatingAgent, setCreatingAgent] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -185,35 +225,53 @@ export default function DashboardPage() {
     router.push("/sign-in");
   };
 
-  // Quick Create Agent Bot handler
-  const handleQuickCreateAgent = async (e: React.FormEvent) => {
+  // Handle Create AI Agent Submission
+  const handleCreateAgent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAgentName.trim()) return;
+    if (!agentName.trim()) {
+      setCreateError("Please enter an agent name");
+      return;
+    }
 
     setCreatingAgent(true);
+    setCreateError(null);
+
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
+      
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
       const res = await fetch("/api/agents", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          name: newAgentName.trim(),
-          avatar: newAgentAvatar,
-          model: "claude-3-7-sonnet",
+          name: agentName.trim(),
+          avatar: selectedAvatar,
+          color: selectedColor,
+          model: selectedModel,
+          systemPrompt: instructions.trim() || null,
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setAgentsList((prev) => [data.agent, ...prev]);
-        setNewAgentName("");
-        setShowCreateAgentModal(false);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to create agent");
       }
-    } catch (err) {
+
+      // Immediately prepend newly created agent to sidebar agents list without refreshing!
+      setAgentsList((prev) => [data.agent, ...prev]);
+
+      // Reset form fields and close modal
+      setAgentName("");
+      setSelectedAvatar("robot");
+      setSelectedColor("#2563EB");
+      setSelectedModel("Kimi");
+      setInstructions("");
+      setShowCreateAgentModal(false);
+    } catch (err: any) {
       console.error("Agent creation failed:", err);
+      setCreateError(err.message || "Failed to create agent");
     } finally {
       setCreatingAgent(false);
     }
@@ -396,11 +454,20 @@ export default function DashboardPage() {
                   className={`group flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors hover:bg-muted ${
                     isCollapsed ? "justify-center px-0" : ""
                   }`}
-                  title={agent.name}
+                  title={`${agent.name} (${agent.model || "AI Agent"})`}
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs shadow-2xs dark:bg-blue-950/80">
-                    {agent.avatar || "👤"}
-                  </span>
+                  <div
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
+                    style={{
+                      backgroundColor: `${agent.color || "#2563EB"}18`,
+                    }}
+                  >
+                    <AgentAvatar
+                      avatar={agent.avatar || "robot"}
+                      color={agent.color || "#2563EB"}
+                      className="h-4 w-4"
+                    />
+                  </div>
                   {!isCollapsed && (
                     <span className="truncate font-medium text-foreground group-hover:text-blue-600">
                       {agent.name}
@@ -648,85 +715,228 @@ export default function DashboardPage() {
       </div>
 
       {/* ======================================================== */}
-      {/* 4. MODAL: QUICK CREATE AI AGENT BOT                      */}
+      {/* 4. MODAL: CREATE AI AGENT (WIREFRAME-ACCURATE DESIGN)     */}
       {/* ======================================================== */}
       {showCreateAgentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl transition-all">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-                  <Bot className="h-4 w-4" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs transition-opacity">
+          <div className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl transition-all">
+            {/* Header: Dynamic Selected Avatar in Color + Title + Subtitle + Close Button */}
+            <div className="flex items-start justify-between border-b border-border/80 pb-5">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition-all duration-200"
+                  style={{
+                    borderColor: `${selectedColor}60`,
+                    backgroundColor: `${selectedColor}15`,
+                  }}
+                >
+                  <AgentAvatar
+                    avatar={selectedAvatar}
+                    color={selectedColor}
+                    className="h-7 w-7 transition-transform duration-200"
+                  />
                 </div>
-                <h3 className="text-base font-bold text-foreground">Create AI Agent Bot</h3>
+                <div>
+                  <h3 className="text-xl font-bold tracking-tight text-foreground">
+                    Create AI Agent
+                  </h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                    Set up a new AI agent for your dashboard
+                  </p>
+                </div>
               </div>
+
+              {/* Close Button */}
               <button
+                type="button"
                 onClick={() => setShowCreateAgentModal(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title="Close"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Modal Form */}
-            <form onSubmit={handleQuickCreateAgent} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase">
-                  Agent Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newAgentName}
-                  onChange={(e) => setNewAgentName(e.target.value)}
-                  placeholder="e.g. Research Agent, Sales Owl"
-                  autoFocus
-                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground shadow-2xs outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                />
+            {/* Error Message banner */}
+            {createError && (
+              <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+                {createError}
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase">
-                  Choose Avatar Icon
-                </label>
-                <div className="mt-2 flex items-center gap-2">
-                  {["🤖", "🦉", "🐰", "🐱", "⚡", "🔬", "📊", "🎯"].map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setNewAgentAvatar(emoji)}
-                      className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border text-base transition-all ${
-                        newAgentAvatar === emoji
-                          ? "border-blue-600 bg-blue-50 shadow-xs dark:bg-blue-950"
-                          : "border-border hover:bg-muted"
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
+            {/* Form */}
+            <form onSubmit={handleCreateAgent} className="mt-6 space-y-5">
+              {/* Row 1: Agent Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
+                <div className="sm:col-span-4 flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <UserRound className="h-4 w-4 text-muted-foreground" />
+                  <span>Agent Name</span>
+                </div>
+                <div className="sm:col-span-8">
+                  <input
+                    type="text"
+                    required
+                    value={agentName}
+                    onChange={(e) => setAgentName(e.target.value)}
+                    placeholder="e.g. Research Agent"
+                    autoFocus
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs sm:text-sm text-foreground shadow-2xs outline-none transition-all placeholder:text-muted-foreground focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              {/* Row 2: Choose Avatar */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-start gap-2 sm:gap-4">
+                <div className="sm:col-span-4 flex items-center gap-2 text-xs font-semibold text-foreground pt-2">
+                  <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                  <span>Choose Avatar</span>
+                </div>
+                <div className="sm:col-span-8">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {AVATAR_OPTIONS.map((opt) => {
+                      const isSelected = selectedAvatar === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSelectedAvatar(opt.id as AvatarId)}
+                          title={opt.label}
+                          className={`group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 ${
+                            isSelected
+                              ? "shadow-sm"
+                              : "border-border bg-background hover:border-blue-300 dark:hover:border-slate-700"
+                          }`}
+                          style={
+                            isSelected
+                              ? {
+                                  borderColor: selectedColor,
+                                  backgroundColor: `${selectedColor}15`,
+                                }
+                              : undefined
+                          }
+                        >
+                          {isSelected && (
+                            <div
+                              className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full text-white shadow-xs"
+                              style={{ backgroundColor: selectedColor }}
+                            >
+                              <Check className="h-2.5 w-2.5 stroke-3" />
+                            </div>
+                          )}
+                          <AgentAvatar
+                            avatar={opt.id}
+                            color={isSelected ? selectedColor : "#64748B"}
+                            className="h-8 w-8 transition-transform"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 3: Color Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
+                <div className="sm:col-span-4 flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Palette className="h-4 w-4 text-muted-foreground" />
+                  <span>Color</span>
+                </div>
+                <div className="sm:col-span-8">
+                  <div className="flex items-center gap-3">
+                    {COLOR_OPTIONS.map((c) => {
+                      const isSelected = selectedColor === c.hex;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setSelectedColor(c.hex)}
+                          title={c.label}
+                          className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
+                            isSelected
+                              ? "ring-2 ring-offset-2 ring-offset-background"
+                              : ""
+                          }`}
+                          style={{
+                            backgroundColor: c.hex,
+                            boxShadow: isSelected ? `0 0 0 2px ${c.hex}` : undefined,
+                          }}
+                        >
+                          {isSelected && <Check className="h-3.5 w-3.5 text-white stroke-3" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 4: AI Model Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
+                <div className="sm:col-span-4 flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Layers className="h-4 w-4 text-muted-foreground" />
+                  <span>AI Model</span>
+                </div>
+                <div className="sm:col-span-8">
+                  <div className="relative">
+                    <select
+                      value={selectedModel}
+                      onChange={(e) => setSelectedModel(e.target.value)}
+                      className="w-full appearance-none cursor-pointer rounded-xl border border-border bg-background px-3.5 py-2.5 pr-9 text-xs sm:text-sm text-foreground shadow-2xs outline-none transition-all hover:border-blue-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                    >
+                      {MODEL_OPTIONS.map((m) => (
+                        <option key={m.id} value={m.name}>
+                          {m.name} ({m.desc})
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 5: Instructions (Optional) */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-start gap-2 sm:gap-4">
+                <div className="sm:col-span-4 flex items-start gap-2 text-xs font-semibold text-foreground pt-2">
+                  <FileText className="h-4 w-4 text-muted-foreground" />
+                  <div className="flex flex-col">
+                    <span>Instructions</span>
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      (Optional)
+                    </span>
+                  </div>
+                </div>
+                <div className="sm:col-span-8">
+                  <textarea
+                    rows={3}
+                    value={instructions}
+                    onChange={(e) => setInstructions(e.target.value)}
+                    placeholder="Provide custom instructions, tone, or tool preferences for this agent..."
+                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs sm:text-sm text-foreground shadow-2xs outline-none transition-all placeholder:text-muted-foreground focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Actions: Cancel & Create Agent */}
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-border/80">
                 <button
                   type="button"
                   onClick={() => setShowCreateAgentModal(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="cursor-pointer rounded-xl border border-border bg-background px-4 py-2 text-xs sm:text-sm font-semibold text-foreground hover:bg-muted transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingAgent}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:bg-blue-700 active:scale-[0.99] disabled:opacity-50"
                 >
                   {creatingAgent ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Creating Agent...</span>
+                    </>
                   ) : (
-                    <Plus className="h-3.5 w-3.5" />
+                    <span>Create Agent</span>
                   )}
-                  <span>Create Agent</span>
                 </button>
               </div>
             </form>
