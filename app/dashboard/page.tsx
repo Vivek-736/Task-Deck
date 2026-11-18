@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Image from "next/image";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -14,7 +16,16 @@ import {
   User as UserIcon,
   Database,
   Shield,
-  Loader2
+  Loader2,
+  BarChart3,
+  PieChart,
+  TrendingUp,
+  Layers,
+  Megaphone,
+  Briefcase,
+  Code2,
+  Settings,
+  Sparkles,
 } from "lucide-react";
 
 interface UserProfile {
@@ -26,14 +37,50 @@ interface UserProfile {
   createdAt?: string;
 }
 
+interface DashboardRecord {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  template: string;
+  createdAt: string;
+}
+
+function renderDashboardIcon(iconName: string, className = "h-5 w-5") {
+  switch (iconName) {
+    case "bar-chart-3":
+      return <BarChart3 className={className} />;
+    case "pie-chart":
+      return <PieChart className={className} />;
+    case "trending-up":
+      return <TrendingUp className={className} />;
+    case "layers":
+      return <Layers className={className} />;
+    case "user":
+      return <UserIcon className={className} />;
+    case "megaphone":
+      return <Megaphone className={className} />;
+    case "briefcase":
+      return <Briefcase className={className} />;
+    case "code":
+      return <Code2 className={className} />;
+    case "settings":
+      return <Settings className={className} />;
+    default:
+      return <LayoutGrid className={className} />;
+  }
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [dashboardsList, setDashboardsList] = useState<DashboardRecord[]>([]);
+  const [activeDashboard, setActiveDashboard] = useState<DashboardRecord | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch authenticated session and database user record
+  // Fetch authenticated session and database user record + user's dashboard records
   useEffect(() => {
-    async function loadSession() {
+    async function loadSessionAndDashboard() {
       try {
         const token = localStorage.getItem("taskdeck_token");
         const headers: Record<string, string> = {};
@@ -41,24 +88,43 @@ export default function DashboardPage() {
           headers["Authorization"] = `Bearer ${token}`;
         }
 
+        // 1. Validate session
         const res = await fetch("/api/auth/session", { headers });
         const data = await res.json();
 
         if (data.authenticated && data.user) {
           setUser(data.user);
+
+          // 2. Fetch dashboards for current user
+          const dashRes = await fetch("/api/dashboards", { headers });
+          if (dashRes.ok) {
+            const dashData = await dashRes.json();
+            const list = dashData.dashboards || [];
+
+            // If user has NO dashboards, navigate to /create-dashboard
+            if (list.length === 0) {
+              router.replace("/create-dashboard");
+              return;
+            }
+
+            setDashboardsList(list);
+            setActiveDashboard(list[0]);
+          }
         } else {
           // If no active session, redirect to sign-in
-          router.push("/sign-in");
+          router.replace("/sign-in");
+          return;
         }
       } catch (err) {
         console.error("Session fetch failed:", err);
-        router.push("/sign-in");
+        router.replace("/sign-in");
+        return;
       } finally {
         setLoading(false);
       }
     }
 
-    loadSession();
+    loadSessionAndDashboard();
   }, [router]);
 
   const handleSignOut = async () => {
@@ -151,29 +217,66 @@ export default function DashboardPage() {
 
       {/* Main Dashboard Container */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
-        {/* Welcome Banner */}
+        {/* Active Dashboard Banner */}
         <div className="relative overflow-hidden rounded-2xl border border-blue-200/80 bg-linear-to-r from-blue-500/10 via-indigo-500/10 to-transparent p-6 dark:border-blue-900/60 sm:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                <Shield className="h-3.5 w-3.5 text-blue-600" />
-                <span>Connected via CloudHike Auth</span>
-                <span className="text-blue-400">•</span>
-                <span className="flex items-center gap-1 font-mono text-[11px]">
-                  <Database className="h-3 w-3 text-emerald-600" />
-                  PostgreSQL Synchronized
-                </span>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+            <div className="flex items-start sm:items-center gap-4">
+              {/* Dynamic Dashboard Icon in Chosen Color */}
+              <div
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg transition-transform hover:scale-105"
+                style={{ backgroundColor: activeDashboard?.color || "#2563EB" }}
+              >
+                {renderDashboardIcon(activeDashboard?.icon || "layout-grid", "h-7 w-7")}
               </div>
-              <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-                Welcome, {user.name || user.email.split("@")[0]}!
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Your personal agent fleet is operational and ready to automate tasks.
-              </p>
+
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                  <span className="capitalize">{activeDashboard?.template || "Blank"} Template</span>
+                  <span className="text-blue-400">•</span>
+                  <span className="flex items-center gap-1 font-mono text-[11px]">
+                    <Database className="h-3 w-3 text-emerald-600" />
+                    Live Database Record
+                  </span>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+                    {activeDashboard?.name || "My Dashboard"}
+                  </h1>
+                  {dashboardsList.length > 1 && (
+                    <select
+                      value={activeDashboard?.id}
+                      onChange={(e) => {
+                        const found = dashboardsList.find((d) => d.id === e.target.value);
+                        if (found) setActiveDashboard(found);
+                      }}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-2xs outline-none"
+                    >
+                      {dashboardsList.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.template})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+                  Workspace configured by {user.name || user.email.split("@")[0]} · Multi-model agents ready.
+                </p>
+              </div>
             </div>
 
             {/* Quick Actions */}
             <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/create-dashboard?new=true"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted shadow-2xs transition-colors"
+                title="Create another dashboard"
+              >
+                <Plus className="h-3.5 w-3.5 text-blue-600" />
+                <span>New Dashboard</span>
+              </Link>
               <button className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors">
                 <Plus className="h-3.5 w-3.5" />
                 <span>Create AI Agent</span>

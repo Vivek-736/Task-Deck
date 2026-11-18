@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(), // CloudHike Auth User ID
@@ -8,14 +8,6 @@ export const users = pgTable("users", {
   provider: text("provider").default("email"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-export const posts = pgTable("posts", {
-  id: serial("id").primaryKey(),
-  title: text("title").notNull(),
-  content: text("content"),
-  authorId: text("author_id").references(() => users.id),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const agents = pgTable("agents", {
@@ -30,9 +22,21 @@ export const agents = pgTable("agents", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const dashboards = pgTable("dashboards", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#2563EB"),
+  icon: text("icon").notNull().default("layout-grid"),
+  template: text("template").notNull().default("blank"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const widgets = pgTable("widgets", {
   id: text("id").primaryKey(),
   userId: text("user_id").references(() => users.id).notNull(),
+  dashboardId: text("dashboard_id").references(() => dashboards.id),
   agentId: text("agent_id").references(() => agents.id),
   title: text("title").notNull(),
   type: text("type").notNull(),
@@ -42,9 +46,9 @@ export const widgets = pgTable("widgets", {
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
-export type Post = typeof posts.$inferSelect;
-export type NewPost = typeof posts.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
+export type Dashboard = typeof dashboards.$inferSelect;
+export type NewDashboard = typeof dashboards.$inferInsert;
 export type Widget = typeof widgets.$inferSelect;
 export type NewWidget = typeof widgets.$inferInsert;
