@@ -251,13 +251,16 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Redesigned Hero Section component matching exact Mac/Browser mockup with Agent Fleet Sidebar, Revenue Bar Chart, 73% Donut Goal gauge, Needs-a-reply email triage list, and Today's interactive checklist.
 - [x] Added floating interactive cards for "Needs your approval" Slack dispatch and "Sales Owl" widget recommendation dialog.
 - [x] Completely removed scrollbars across all browsers and elements in `app/globals.css`.
+- [x] Configured CloudHike Authentication & PostgreSQL database connection with live schema synchronization (`users`, `agents`, `widgets`, `posts`).
+- [x] Built responsive `/sign-in` and `/sign-up` pages supporting Google OAuth, GitHub OAuth, and Email/Password authentication.
+- [x] Fixed x-direction overflow on sign-in and sign-up pages and configured remote image patterns for Google and GitHub avatars.
+- [x] Implemented authenticated session guard: logged-in users are automatically redirected to `/dashboard` and cannot revisit `/sign-in`/`/sign-up`.
+- [x] Updated landing page buttons and CTAs to dynamically route directly to `/dashboard`.
+- [x] Built initial `/dashboard` view with active user profile, agent fleet overview, synchronized widgets deck, and sign-out capabilities.
 
 ### 🟡 In Progress / Next Up
-- [ ] **Better-Auth Drizzle Integration:** Add Better-Auth schema tables to `db/schema.ts` and link `drizzleAdapter(db, { provider: "pg" })`.
-- [ ] **Authentication Pages:** Implement `/sign-in` and `/sign-up` forms using the existing UI components (`components/ui/card.tsx`, `input.tsx`, `button.tsx`).
-- [ ] **Agent Dashboard Layout:** Build the main dashboard view (`/dashboard`) using `components/ui/sidebar.tsx`, `components/ui/resizable.tsx`, and `components/ui/card.tsx`.
-- [ ] **Agent Management & Task-Deck Schema:**
-  - Create tables for `agents`, `agent_tools`, `agent_schedules`, `task_runs`, and `widgets`.
+- [ ] **Agent Creation Wizard:** Build agent configuration modal with BYOK model selector (Claude, GPT-4o, Cursor, Ollama).
+- [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
 - [ ] **Chat & Execution Stream UI:** Leverage `components/ui/message.tsx`, `message-scroller.tsx`, `bubble.tsx`, and `hooks/use-highlighted-code.ts` for live agent interaction.
 
 ---

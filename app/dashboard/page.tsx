@@ -1,31 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
 import Image from "next/image";
+import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Bot,
   LayoutGrid,
-  Sparkles,
-  Cpu,
-  Globe,
-  Mail,
-  BarChart3,
-  CheckCircle2,
   Plus,
-  Play,
-  Search,
   Activity,
-  Sliders,
   LogOut,
   User as UserIcon,
   Database,
   Shield,
-  Loader2,
-  Calendar,
-  Layers,
+  Loader2
 } from "lucide-react";
 
 interface UserProfile {
@@ -129,6 +118,7 @@ export default function DashboardPage() {
                   alt={user.name || "User"}
                   width={24}
                   height={24}
+                  unoptimized
                   className="h-6 w-6 rounded-full object-cover"
                 />
               ) : (

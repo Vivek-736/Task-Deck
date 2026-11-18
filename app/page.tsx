@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -11,7 +11,6 @@ import {
   Globe,
   LayoutGrid,
   Mail,
-  BarChart3,
   CheckCircle2,
   ArrowRight,
   Zap,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 
 export default function Home() {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [selectedAgent, setSelectedAgent] = useState<number>(0);
   const [approvalStatus, setApprovalStatus] = useState<"pending" | "approved" | "declined">("pending");
   const [widgetStatus, setWidgetStatus] = useState<"initial" | "added" | "dismissed">("initial");
@@ -33,6 +33,24 @@ export default function Home() {
     { id: 2, text: "Review 3 new leads", done: true },
     { id: 3, text: "Post launch update", done: false },
   ]);
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      const token = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+      if (token) {
+        setIsAuthenticated(true);
+        return;
+      }
+      try {
+        const res = await fetch("/api/auth/session");
+        const data = await res.json();
+        if (data.authenticated) {
+          setIsAuthenticated(true);
+        }
+      } catch (_) {}
+    };
+    checkAuth();
+  }, []);
 
   const toggleTask = (id: number) => {
     setTasks((prev) =>
@@ -114,19 +132,30 @@ export default function Home() {
             {/* Theme Toggle Button */}
             <ThemeToggle />
 
-            <Link
-              href="/sign-in"
-              className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:block"
-            >
-              Sign In
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-linear-to-r from-blue-600 to-indigo-600 px-4 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98]"
+              >
+                Dashboard <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/sign-in"
+                  className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:block"
+                >
+                  Sign In
+                </Link>
 
-            <Link
-              href="/sign-up"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-linear-to-r from-blue-600 to-indigo-600 px-4 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98]"
-            >
-              Get Started <ArrowRight className="h-4 w-4" />
-            </Link>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-linear-to-r from-blue-600 to-indigo-600 px-4 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98]"
+                >
+                  Get Started <ArrowRight className="h-4 w-4" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -159,11 +188,11 @@ export default function Home() {
             {/* CTA Group */}
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
-                href="/sign-up"
+                href="/dashboard"
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 px-6 text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98]"
               >
                 <Zap className="h-4 w-4" />
-                Launch TaskDeck Free
+                {isAuthenticated ? "Go to Dashboard" : "Launch TaskDeck Free"}
               </Link>
               <a
                 href="#architecture"
@@ -289,10 +318,14 @@ export default function Home() {
                   <div className="h-3 w-3 rounded-full bg-[#27C93F]" />
                 </div>
                 {/* Centered Address Pill */}
-                <div className="mx-auto flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-white px-3.5 py-1 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <Link
+                  href="/dashboard"
+                  title="Open live dashboard"
+                  className="mx-auto flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-white px-3.5 py-1 text-xs text-slate-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-blue-400"
+                >
                   <Globe className="h-3 w-3" />
                   <span className="font-mono text-[11px]">app.taskdeck.ai/dashboard</span>
-                </div>
+                </Link>
                 <div className="w-12" />
               </div>
 
@@ -302,14 +335,14 @@ export default function Home() {
                 {/* LEFT SIDEBAR (Col 3) */}
                 <aside className="border-b md:border-b-0 md:border-r border-slate-100 p-4 md:col-span-3 dark:border-slate-800/80 space-y-4">
                   {/* Brand Header */}
-                  <div className="flex items-center gap-2.5 px-1 pt-1">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+                  <Link href="/dashboard" className="flex items-center gap-2.5 px-1 pt-1 group">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs group-hover:scale-105 transition-transform">
                       <LayoutGrid className="h-4 w-4" />
                     </div>
                     <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                       TaskDeck<span className="text-blue-600">.ai</span>
                     </span>
-                  </div>
+                  </Link>
 
                   {/* Workspace selector */}
                   <div className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-600 dark:bg-blue-950/60 dark:text-blue-300">
@@ -819,17 +852,19 @@ export default function Home() {
             </p>
             <div className="relative mt-8 flex flex-wrap justify-center gap-4">
               <Link
-                href="/sign-up"
+                href="/dashboard"
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-8 text-sm font-bold text-blue-700 shadow-md transition-all hover:bg-blue-50 active:scale-[0.98]"
               >
-                Get Started Free →
+                {isAuthenticated ? "Go to Dashboard →" : "Get Started Free →"}
               </Link>
-              <Link
-                href="/sign-in"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-8 text-sm font-semibold text-white backdrop-blur-xs transition-all hover:bg-white/20"
-              >
-                Sign In
-              </Link>
+              {!isAuthenticated && (
+                <Link
+                  href="/sign-in"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-8 text-sm font-semibold text-white backdrop-blur-xs transition-all hover:bg-white/20"
+                >
+                  Sign In
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -877,6 +912,9 @@ export default function Home() {
               <a href="#architecture" className="hover:text-blue-600 dark:hover:text-blue-400">
                 Architecture
               </a>
+              <Link href="/dashboard" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+                Dashboard
+              </Link>
             </div>
           </div>
         </div>
