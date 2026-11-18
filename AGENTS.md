@@ -256,7 +256,11 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Fixed x-direction overflow on sign-in and sign-up pages and configured remote image patterns for Google and GitHub avatars.
 - [x] Implemented authenticated session guard: logged-in users are automatically redirected to `/dashboard` and cannot revisit `/sign-in`/`/sign-up`.
 - [x] Updated landing page buttons and CTAs to dynamically route directly to `/dashboard`.
-- [x] Built initial `/dashboard` view with active user profile, agent fleet overview, synchronized widgets deck, and sign-out capabilities.
+- [x] Implemented `/create-dashboard` 3-step setup flow (Step 1: Name, Color, Icon; Step 2: Template selection [Blank, Creator, Daily, Business, Devs]; Step 3: Automatic navigation to `/dashboard`) with live PostgreSQL synchronization (`dashboards` & starter `widgets` tables).
+- [x] Implemented complete wireframe-accurate Dashboard layout in `/dashboard`:
+  - Left collapsible sidebar with app branding, dashboard dropdown picker with "+ Create New Dashboard", "Dashboard" nav item, "+ Create AI Agent" bot button, AI agent listing with custom empty state, Settings, and user avatar.
+  - Right header with sidebar collapse/expand toggle, search bar, ThemeToggle, notification bell, and user avatar.
+  - Blueprint canvas with window wireframe illustration and "No widgets added yet" empty state.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Agent Creation Wizard:** Build agent configuration modal with BYOK model selector (Claude, GPT-4o, Cursor, Ollama).
