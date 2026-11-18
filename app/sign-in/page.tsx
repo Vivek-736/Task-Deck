@@ -25,6 +25,7 @@ function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,6 +35,38 @@ function SignInContent() {
   const [socialLoading, setSocialLoading] = useState<"google" | "github" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // If user is already authenticated, redirect to /dashboard immediately
+  useEffect(() => {
+    // If completing an OAuth redirect (#token=...), let the OAuth handler below process it
+    if (typeof window !== "undefined" && window.location.hash.includes("token=")) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    const checkExistingAuth = async () => {
+      try {
+        const localToken = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+        if (localToken) {
+          router.replace("/dashboard");
+          return;
+        }
+
+        const res = await fetch("/api/auth/session");
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          router.replace("/dashboard");
+          return;
+        }
+      } catch (err) {
+        console.error("Auth verification failed:", err);
+      } finally {
+        setCheckingAuth(false);
+      }
+    };
+
+    checkExistingAuth();
+  }, [router]);
 
   // Handle URL mode query or pathname if navigated to /sign-up
   useEffect(() => {
@@ -180,26 +213,34 @@ function SignInContent() {
     window.location.href = getSocialLoginUrl(provider, returnUrl);
   };
 
+  if (checkingAuth) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-12 transition-colors sm:px-6 lg:px-8">
+    <div className="relative flex min-h-screen w-full max-w-full flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-background px-4 py-16 transition-colors sm:px-6 lg:px-8">
       {/* Background ambient accents */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-600/15" />
-        <div className="absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-600/15" />
+        <div className="absolute -top-32 -left-32 h-80 w-80 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-600/15" />
+        <div className="absolute -bottom-32 -right-32 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-600/15" />
       </div>
 
       {/* Header controls (Back link & Theme Toggle) */}
-      <div className="absolute top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 flex items-center justify-between">
+      <header className="absolute inset-x-0 top-0 flex w-full items-center justify-between px-4 py-4 sm:px-6 sm:py-6">
         <Link
           href="/"
-          className="flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          className="flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           ← Back to TaskDeck
         </Link>
         <ThemeToggle />
-      </div>
+      </header>
 
-      <div className="relative w-full max-w-md">
+      <div className="relative w-full max-w-md my-auto">
         {/* Brand Logo & Title */}
         <div className="mb-6 text-center">
           <Link href="/" className="inline-flex items-center gap-2.5 group">
