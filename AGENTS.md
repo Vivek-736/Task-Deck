@@ -261,9 +261,16 @@ BETTER_AUTH_URL=http://localhost:3000
   - Left collapsible sidebar with app branding, dashboard dropdown picker with "+ Create New Dashboard", "Dashboard" nav item, "+ Create AI Agent" bot button, AI agent listing with custom empty state, Settings, and user avatar.
   - Right header with sidebar collapse/expand toggle, search bar, ThemeToggle, notification bell, and user avatar.
   - Blueprint canvas with window wireframe illustration and "No widgets added yet" empty state.
+- [x] Built wireframe-accurate **Create AI Agent Dialog** matching design mockup:
+  - Agent Name input with user icon.
+  - 5 cute vector SVG avatars (`robot`, `sparkles`, `headset`, `cloud`, `cat`) with dynamic color reactivity.
+  - 6 color swatches (Blue, Lavender, Mint, Sky, Peach, Pink) dynamically tinting the avatar in real-time.
+  - AI Model dropdown supporting BYOK subscriptions (Kimi, Claude 3.7, Claude 3.5, ChatGPT 4o, Codex, Cursor AI, Ollama) and Platform Default.
+  - Custom instructions textarea.
+  - Full PostgreSQL database persistence via `/api/agents` (`agents` table with `color` column).
+  - Immediate real-time left sidebar update without requiring a page refresh.
 
 ### 🟡 In Progress / Next Up
-- [ ] **Agent Creation Wizard:** Build agent configuration modal with BYOK model selector (Claude, GPT-4o, Cursor, Ollama).
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
 - [ ] **Chat & Execution Stream UI:** Leverage `components/ui/message.tsx`, `message-scroller.tsx`, `bubble.tsx`, and `hooks/use-highlighted-code.ts` for live agent interaction.
 

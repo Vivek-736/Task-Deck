@@ -17,7 +17,8 @@ export const agents = pgTable("agents", {
   model: text("model").notNull().default("claude-3-7-sonnet"),
   provider: text("provider").notNull().default("anthropic"),
   systemPrompt: text("system_prompt"),
-  avatar: text("avatar").default("🤖"),
+  avatar: text("avatar").default("robot"),
+  color: text("color").default("#2563EB"),
   status: text("status").notNull().default("idle"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
