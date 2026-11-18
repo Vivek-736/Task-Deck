@@ -269,10 +269,19 @@ BETTER_AUTH_URL=http://localhost:3000
   - Custom instructions textarea.
   - Full PostgreSQL database persistence via `/api/agents` (`agents` table with `color` column).
   - Immediate real-time left sidebar update without requiring a page refresh.
+- [x] Built wireframe-accurate **AI Agent Workspace (Chat UI)** matching blueprint mockup:
+  - Clean two-column responsive workspace layout with seamless transitions between "Dashboard" view and selected Agent view.
+  - Interactive **Chat UI** with user and agent message bubbles, timestamps, avatars, typing simulation, and prompt input with attachment support.
+  - **Agent Configuration** sidebar with reactive color agent avatar, status indicator, model badge, and custom system instructions.
+  - **Cloud Browser Preview** miniature mockup with interactive **"View Browser"** dialog opening a full sandboxed headless Chromium telemetry session with address bar, page viewer, and console logs.
+  - **Schedule History** with past automated runs and detail inspection modal.
+- [x] Implemented **Thin Pale Blue Scrollbar** across whole website (`app/globals.css` with 5px width, `#bfdbfe` pale blue thumb, and dark theme adaptation).
+- [x] Removed unnecessary mock agents from the sidebar; now strictly rendering real agents saved in PostgreSQL database via `/api/agents`.
+- [x] Built dynamic Agent ID page route (`app/dashboard/[id]/page.tsx` and alias `app/agent/[id]/page.tsx`) with single-agent REST API handler (`app/api/agents/[id]/route.ts`) to fetch and load agents by ID directly from the database.
+- [x] Integrated agent creation redirection so creating a new agent in the dialog immediately navigates to its dedicated `/dashboard/[id]` page.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
-- [ ] **Chat & Execution Stream UI:** Leverage `components/ui/message.tsx`, `message-scroller.tsx`, `bubble.tsx`, and `hooks/use-highlighted-code.ts` for live agent interaction.
 
 ---
 
