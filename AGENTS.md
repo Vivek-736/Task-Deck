@@ -312,6 +312,11 @@ BETTER_AUTH_URL=http://localhost:3000
   - **Wireframe Accuracy (Image 1):** Matched exact Cloud Browser card layout with clean "Cloud Browser" title, green dot URL pill, address bar with navigation buttons and mouse/pointer icons, interactive viewport with floating expand button (`Maximize2`), and bottom caption `"{agent.name} is using the browser. You're watching live."`.
   - **Rich Grounded Telemetry:** Extracted structured channel and page data (e.g., Gopi Sanatan Sena mission, Sanatana Dharma promotion, theological debates against conversions in Telugu regions, Bhagavad Gita lectures) so the AI agent directly answers user questions with verified facts.
 - [x] Fixed **Empty State Scrollability in Agent Chat**: Switched message container to `overflow-hidden` when `messages.length === 0` and centered the welcome prompt and default tool pills cleanly with Flexbox, completely removing the pale blue scrollbar track on the empty state.
+- [x] Fixed **Browserbase Persistent Context & Foreign Key Resolution**:
+  - **User ID Resolution:** Built `resolveRealUserId()` in [lib/ai/browser/browserbase-service.ts](file:///d:/FY_Projects/personal-agent-dashboard/lib/ai/browser/browserbase-service.ts) to automatically query the real `users.id` by email when an email is passed, preventing PostgreSQL foreign key violations (`key (user_id)=(...) is not present in table users`).
+  - **Decoupled DB Caching:** Wrapped `db.insert(browserContexts)` in a dedicated try/catch so database caching operations never crash Browserbase session creation or discard valid Browserbase context IDs.
+  - **No Fake Context Fallbacks:** Removed `crypto.randomUUID()` context fallback that caused Browserbase to reject sessions with `400 Context ID not found`.
+  - **Auto-Recovery on Stale Context:** Added automated retry in `startSession` to prune stale/invalid context records and resume with a fresh session seamlessly.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.

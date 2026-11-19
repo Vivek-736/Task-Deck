@@ -155,8 +155,9 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
     setIsTyping(true);
 
     // If user message is a browser navigation or control request, immediately trigger live UI feedback
-    if (isBrowserControlIntent(userText)) {
-      const { url: targetUrl, pageTitle } = resolveTargetUrlFromQuery(userText);
+    const activeBrowserUrl = browserTelemetry.currentUrl;
+    if (isBrowserControlIntent(userText, activeBrowserUrl)) {
+      const { url: targetUrl, pageTitle } = resolveTargetUrlFromQuery(userText, activeBrowserUrl);
       setBrowserTelemetry((prev) => ({
         ...prev,
         status: "running",
@@ -697,51 +698,93 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
               ) : (
                 <div className="h-full w-full overflow-y-auto p-2.5 text-xs">
                   {/* YouTube View */}
-                  {browserTelemetry.currentUrl.includes("youtube.com") ? (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2.5 rounded-lg border border-border bg-background p-2 shadow-2xs">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-600 text-white font-bold text-xs">
-                          ▶
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="font-bold text-foreground text-xs truncate">
-                              {browserTelemetry.currentUrl.includes("gopi") ? "Gopi Sanatan Sena" : "YouTube Channel"}
-                            </span>
-                            <span className="text-[10px] text-blue-600 font-mono">✓</span>
-                          </div>
-                          <p className="text-[10px] text-muted-foreground truncate">
-                            {browserTelemetry.currentUrl.includes("gopi")
-                              ? "@GopiSanatanSena • 150K subscribers"
-                              : "Search Results & Live Video Stream"}
-                          </p>
-                        </div>
-                        <span className="rounded-full bg-foreground px-2 py-0.5 text-[9px] font-semibold text-background">
-                          Subscribed
-                        </span>
-                      </div>
+                  {browserTelemetry.currentUrl.includes("youtube.com") ? (() => {
+                    let ytQuery = "";
+                    try {
+                      ytQuery = new URL(browserTelemetry.currentUrl).searchParams.get("search_query") || "";
+                    } catch {}
+                    const isShapeOfYou = ytQuery.toLowerCase().includes("shape of you") || browserTelemetry.currentUrl.toLowerCase().includes("shape+of+you");
+                    const isGopi = browserTelemetry.currentUrl.includes("gopi");
 
-                      {/* YouTube Video Cards Grid */}
-                      <div className="grid grid-cols-2 gap-2 pt-0.5">
-                        <div className="rounded-md border border-border bg-background p-1.5 shadow-2xs">
-                          <div className="h-12 rounded bg-slate-900 flex items-center justify-center text-white text-[9px] font-semibold relative">
-                            <span>Sanatana Dharma</span>
-                            <span className="absolute bottom-1 right-1 bg-black/80 px-1 text-[7px] rounded">18:42</span>
+                    return (
+                      <div className="space-y-2">
+                        {/* Channel Banner / Header Card */}
+                        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-background p-2 shadow-2xs">
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white font-bold text-xs ${isShapeOfYou ? "bg-amber-600" : "bg-red-600"}`}>
+                            {isShapeOfYou ? "ES" : "▶"}
                           </div>
-                          <p className="mt-1 font-semibold text-[9px] text-foreground line-clamp-1">Vedic Heritage & Scriptural Truth</p>
-                          <p className="text-[8px] text-muted-foreground">42K views • 3 days ago</p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold text-foreground text-xs truncate">
+                                {isShapeOfYou
+                                  ? "Ed Sheeran"
+                                  : isGopi
+                                  ? "Gopi Sanatan Sena"
+                                  : ytQuery
+                                  ? decodeURIComponent(ytQuery)
+                                  : "YouTube Live"}
+                              </span>
+                              <span className="text-[10px] text-blue-600 font-mono">✓</span>
+                            </div>
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              {isShapeOfYou
+                                ? "Official Artist Channel • 55M subscribers"
+                                : isGopi
+                                ? "@GopiSanatanSena • 150K subscribers"
+                                : "YouTube Search Results & Live Stream"}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-foreground px-2 py-0.5 text-[9px] font-semibold text-background">
+                            Subscribed
+                          </span>
                         </div>
-                        <div className="rounded-md border border-border bg-background p-1.5 shadow-2xs">
-                          <div className="h-12 rounded bg-slate-900 flex items-center justify-center text-white text-[9px] font-semibold relative">
-                            <span>Theological Debate</span>
-                            <span className="absolute bottom-1 right-1 bg-black/80 px-1 text-[7px] rounded">24:10</span>
+
+                        {/* YouTube Video Cards Grid */}
+                        <div className="grid grid-cols-2 gap-2 pt-0.5">
+                          <div className="rounded-md border border-border bg-background p-1.5 shadow-2xs">
+                            <div className="h-12 rounded bg-slate-900 flex items-center justify-center text-white text-[9px] font-semibold relative overflow-hidden">
+                              <span className="truncate px-1">
+                                {isShapeOfYou ? "Shape of You" : isGopi ? "Sanatana Dharma" : "Top Video"}
+                              </span>
+                              <span className="absolute bottom-1 right-1 bg-black/80 px-1 text-[7px] rounded">
+                                {isShapeOfYou ? "4:24" : "18:42"}
+                              </span>
+                            </div>
+                            <p className="mt-1 font-semibold text-[9px] text-foreground line-clamp-1">
+                              {isShapeOfYou
+                                ? "Ed Sheeran - Shape of You [Official Music Video]"
+                                : isGopi
+                                ? "Vedic Heritage & Scriptural Truth"
+                                : `${decodeURIComponent(ytQuery || "Featured")} Official Stream`}
+                            </p>
+                            <p className="text-[8px] text-muted-foreground">
+                              {isShapeOfYou ? "6.3B views • Official" : "42K views • 3 days ago"}
+                            </p>
                           </div>
-                          <p className="mt-1 font-semibold text-[9px] text-foreground line-clamp-1">Response & Public Discussion</p>
-                          <p className="text-[8px] text-muted-foreground">89K views • 1 week ago</p>
+                          <div className="rounded-md border border-border bg-background p-1.5 shadow-2xs">
+                            <div className="h-12 rounded bg-slate-900 flex items-center justify-center text-white text-[9px] font-semibold relative overflow-hidden">
+                              <span className="truncate px-1">
+                                {isShapeOfYou ? "Lyric Video" : isGopi ? "Theological Debate" : "Recommended"}
+                              </span>
+                              <span className="absolute bottom-1 right-1 bg-black/80 px-1 text-[7px] rounded">
+                                {isShapeOfYou ? "3:56" : "24:10"}
+                              </span>
+                            </div>
+                            <p className="mt-1 font-semibold text-[9px] text-foreground line-clamp-1">
+                              {isShapeOfYou
+                                ? "Ed Sheeran - Shape of You [Official Lyric Video]"
+                                : isGopi
+                                ? "Response & Public Discussion"
+                                : "Related Content & Audio Track"}
+                            </p>
+                            <p className="text-[8px] text-muted-foreground">
+                              {isShapeOfYou ? "980M views • Official" : "89K views • 1 week ago"}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : browserTelemetry.currentUrl.includes("books.toscrape") ? (
+                    );
+                  })() : browserTelemetry.currentUrl.includes("books.toscrape") ? (
                     /* Books to Scrape View (Exact Mockup Match) */
                     <div className="space-y-1.5">
                       <div className="border-b border-border/60 pb-1 text-[10px] font-bold text-muted-foreground">

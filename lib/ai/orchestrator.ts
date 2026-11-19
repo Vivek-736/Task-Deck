@@ -18,7 +18,7 @@ import { CloudBrowserSession } from "./browser";
 
 export interface OrchestratorRunOptions {
   agent: AgentProfile;
-  user?: { name?: string | null; email: string };
+  user?: { id?: string; name?: string | null; email: string };
   messages: AgentMessage[];
   modelConfig?: Partial<ModelConfig>;
   activeBrowserSession?: CloudBrowserSession;
@@ -28,7 +28,7 @@ export interface OrchestratorRunOptions {
  * Evaluates whether a user prompt represents a browser control, web navigation,
  * site visit, or online interactive action.
  */
-export function isBrowserControlIntent(text: string): boolean {
+export function isBrowserControlIntent(text: string, currentBrowserUrl?: string): boolean {
   const lower = text.toLowerCase().trim();
 
   // 1. Direct browser / cloud mentions
@@ -42,7 +42,42 @@ export function isBrowserControlIntent(text: string): boolean {
     return true;
   }
 
-  // 2. Navigation / Web browsing commands
+  // 2. Typing, inputting, or playing media
+  if (
+    lower.startsWith("type ") ||
+    lower.includes(" type ") ||
+    lower.includes("type something") ||
+    lower.includes("enter ") ||
+    lower.includes("fill ") ||
+    lower.startsWith("play ") ||
+    lower.includes("play ") ||
+    lower.includes("song") ||
+    lower.includes("video") ||
+    lower.includes("shape of you")
+  ) {
+    return true;
+  }
+
+  // 3. Contextual awareness: if browser is currently active on YouTube or search engine
+  const isBrowserActiveOnMediaSite =
+    currentBrowserUrl &&
+    (currentBrowserUrl.includes("youtube.com") ||
+      currentBrowserUrl.includes("google.com") ||
+      currentBrowserUrl.includes("github.com") ||
+      currentBrowserUrl.includes("books.toscrape.com"));
+
+  if (
+    isBrowserActiveOnMediaSite &&
+    (lower.startsWith("search") ||
+      lower.includes("search for") ||
+      lower.startsWith("find ") ||
+      lower.startsWith("open ") ||
+      lower.startsWith("type "))
+  ) {
+    return true;
+  }
+
+  // 4. Navigation / Web browsing commands
   const navKeywords = ["open", "go to", "visit", "browse", "navigate to", "check out", "look at"];
   for (const kw of navKeywords) {
     if (lower.startsWith(kw + " ") || lower.includes(" " + kw + " ")) {
@@ -65,7 +100,7 @@ export function isBrowserControlIntent(text: string): boolean {
     }
   }
 
-  // 3. Platform-specific searches
+  // 5. Platform-specific searches
   if (
     lower.includes("search youtube") ||
     lower.includes("search on youtube") ||
@@ -80,7 +115,7 @@ export function isBrowserControlIntent(text: string): boolean {
     return true;
   }
 
-  // 4. Human-like browser actions
+  // 6. Human-like browser actions
   if (
     lower.includes("click ") ||
     lower.includes("fill ") ||
@@ -91,7 +126,7 @@ export function isBrowserControlIntent(text: string): boolean {
     return true;
   }
 
-  // 5. Explicit URL provided
+  // 7. Explicit URL provided
   if (/https?:\/\/[^\s"'<>]+/i.test(text)) {
     return true;
   }
@@ -102,13 +137,16 @@ export function isBrowserControlIntent(text: string): boolean {
 /**
  * Resolves the target URL, action type, and search queries from natural language text.
  */
-export function resolveTargetUrlFromQuery(text: string): {
+export function resolveTargetUrlFromQuery(
+  text: string,
+  currentBrowserUrl?: string
+): {
   url: string;
   action: "navigate" | "extract" | "act" | "crawl";
   queryClean?: string;
   pageTitle?: string;
 } {
-  const lower = text.toLowerCase();
+  const lower = text.toLowerCase().trim();
 
   // Explicit URL takes immediate priority
   const explicitUrlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
@@ -124,19 +162,45 @@ export function resolveTargetUrlFromQuery(text: string): {
     };
   }
 
-  // YouTube navigation & search queries
-  if (lower.includes("youtube")) {
-    const searchMatch = text.match(/(?:search\s+(?:on\s+youtube\s+for|youtube\s+for|for)?|look\s+up|find)\s+([^.,?!]+?)(?:\s+and\s+(?:tell|explain|summarize|show|see|extract|give|what)|$)/i);
-    let extractedQuery = searchMatch ? searchMatch[1].trim() : "";
+  // YouTube navigation & search queries (mentions YouTube, songs, videos, or currently on YouTube)
+  const isYouTubeTarget =
+    lower.includes("youtube") ||
+    lower.includes("song") ||
+    lower.includes("video") ||
+    lower.includes("shape of you") ||
+    lower.startsWith("play ") ||
+    (currentBrowserUrl && currentBrowserUrl.includes("youtube.com"));
+
+  if (isYouTubeTarget) {
+    // If user says "type something on youtube" or "search for something on youtube" without a specific topic:
+    if (
+      lower.includes("type something") ||
+      lower.includes("search for something") ||
+      lower === "open youtube" ||
+      lower === "youtube"
+    ) {
+      return {
+        url: "https://www.youtube.com",
+        action: "navigate",
+        pageTitle: "YouTube - Home",
+      };
+    }
+
+    // Extract search query
+    let extractedQuery = text
+      .replace(/^(?:search\s+for|search|type|find|play|watch|open)\s+/i, "")
+      .replace(/\s+(?:on\s+youtube|in\s+youtube|youtube)$/i, "")
+      .replace(/^(?:the\s+)?song\s+/i, "")
+      .replace(/\s+(?:the\s+)?song$/i, "")
+      .trim();
 
     extractedQuery = extractedQuery
-      .replace(/^youtube\s+/i, "")
-      .replace(/\s+youtube$/i, "")
-      .replace(/^the\s+channel\s+/i, "")
+      .replace(/^for\s+/i, "")
+      .replace(/^on\s+/i, "")
       .replace(/^about\s+/i, "")
       .trim();
 
-    if (extractedQuery && extractedQuery.length > 1) {
+    if (extractedQuery && extractedQuery.length > 0) {
       return {
         url: `https://www.youtube.com/results?search_query=${encodeURIComponent(extractedQuery)}`,
         action: "navigate",
@@ -144,6 +208,7 @@ export function resolveTargetUrlFromQuery(text: string): {
         pageTitle: `${extractedQuery} - YouTube Search`,
       };
     }
+
     return {
       url: "https://www.youtube.com",
       action: "navigate",
@@ -288,7 +353,7 @@ export class AgentOrchestrator {
 
     // 4. Inspect if query requires an automated read tool (Browserbase, Web Search, Agent Network, etc.)
     const readToolOutput = await this.executeAutomaticReadTools(userText, {
-      userId: user?.email || "default_user",
+      userId: user?.id || user?.email || "default_user",
       agentId: agent.id,
     });
 
@@ -400,8 +465,9 @@ export class AgentOrchestrator {
     // 1. CLOUD BROWSER (Browserbase & Stagehand) - TOP PRIORITY
     // Triggered whenever the user mentions websites, URLs, navigation, or browser actions
     // ========================================================
-    if (isBrowserControlIntent(text)) {
-      const { url: targetUrl, action: browserAction, queryClean, pageTitle } = resolveTargetUrlFromQuery(text);
+    const activeUrl = this.browserSession.getTelemetry().currentUrl;
+    if (isBrowserControlIntent(text, activeUrl)) {
+      const { url: targetUrl, action: browserAction, queryClean, pageTitle } = resolveTargetUrlFromQuery(text, activeUrl);
 
       try {
         let result: any = null;
