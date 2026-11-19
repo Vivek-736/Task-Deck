@@ -108,6 +108,14 @@ export class CloudBrowserSession implements ICloudBrowserSession {
     return results;
   }
 
+  updateTelemetry(partial: Partial<CloudBrowserTelemetry>) {
+    this.telemetry = {
+      ...this.telemetry,
+      ...partial,
+      lastUpdated: new Date().toLocaleTimeString(),
+    };
+  }
+
   getTelemetry(): CloudBrowserTelemetry {
     return { ...this.telemetry };
   }

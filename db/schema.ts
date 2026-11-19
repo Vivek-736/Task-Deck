@@ -45,6 +45,29 @@ export const widgets = pgTable("widgets", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const browserContexts = pgTable("browser_contexts", {
+  id: text("id").primaryKey(), // Persistent Browserbase context UUID
+  userId: text("user_id").references(() => users.id).notNull(),
+  agentId: text("agent_id").references(() => agents.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const taskRuns = pgTable("task_runs", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  agentId: text("agent_id").references(() => agents.id),
+  taskName: text("task_name").notNull(),
+  status: text("status").notNull().default("pending"), // pending, running, completed, failed
+  targetUrl: text("target_url"),
+  sessionId: text("session_id"),
+  result: text("result"),
+  error: text("error"),
+  durationSeconds: text("duration_seconds"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
@@ -53,3 +76,7 @@ export type Dashboard = typeof dashboards.$inferSelect;
 export type NewDashboard = typeof dashboards.$inferInsert;
 export type Widget = typeof widgets.$inferSelect;
 export type NewWidget = typeof widgets.$inferInsert;
+export type BrowserContext = typeof browserContexts.$inferSelect;
+export type NewBrowserContext = typeof browserContexts.$inferInsert;
+export type TaskRun = typeof taskRuns.$inferSelect;
+export type NewTaskRun = typeof taskRuns.$inferInsert;

@@ -298,6 +298,20 @@ BETTER_AUTH_URL=http://localhost:3000
   - **Calculator (`calculator`):** Safe formula and math evaluation for financial metrics (ARR/MRR, percentages, growth rates).
   - **Date & Time (`system_datetime`):** Accurate local & global calendar, timezone, and ISO timestamps.
   - **UI Integration:** Rendered Default Basic Tools badge list in Agent Configuration and interactive quick-start suggestion pills in the chat empty state.
+- [x] Implemented **Browserbase Cloud Browser & Stagehand AI Integration**:
+  - **SDK & Package Setup:** Integrated `@browserbasehq/sdk` and `@browserbasehq/stagehand` with `BROWSERBASE_API_KEY` and `BROWSERBASE_PROJECT_ID`.
+  - **Persistent Contexts (`browser_contexts`):** Preserves user login state, auth cookies, and local storage across sessions using Browserbase Persistent Contexts (`browserSettings: { context: { id, persist: true } }`).
+  - **On-Demand Lifecycle:** Starts cloud Chromium sessions only when needed, enforcing `max_turns` (default 10), and automatically releases/pauses the session (`REQUEST_RELEASE`) after data retrieval.
+  - **Browserbase Agent Tools:** Attached `browserbase_navigate`, `browserbase_act`, `browserbase_extract`, `browserbase_observe`, and `browserbase_crawl` to the agent tool registry and orchestrator.
+  - **CloudHike Jobs Integration:** Built asynchronous background task runner (`lib/ai/jobs/cloudhike-jobs.ts` & `task_runs` table) for heavy crawling and multi-step browser automations.
+  - **Interactive Live View UI:** Upgraded "Cloud Browser Preview" and "View Browser" modal in `components/agent-workspace.tsx` with live Chromium debugger stream embedding (`debuggerFullscreenUrl`), status indicators, and console logs.
+- [x] Fixed **Cloud Browser Triggering & Workspace Preview Card**:
+  - **Intent Hierarchy:** Created `isBrowserControlIntent()` and `resolveTargetUrlFromQuery()` in `lib/ai/orchestrator.ts` ensuring website navigation, platform searches (YouTube, GitHub, Google, Books to Scrape, Reddit), and browser actions are prioritized as Priority #1 ahead of generic web search.
+  - **URL Resolution:** Automatically parses platform commands (e.g. `Open youtube and search for gopi sanatan sena` -> `https://www.youtube.com/results?search_query=gopi+sanatan+sena`).
+  - **Session Linger & Live Watch:** Maintained active cloud Chromium sessions on navigation without immediate termination so live debugger stream remains viewable while streaming.
+  - **Wireframe Accuracy (Image 1):** Matched exact Cloud Browser card layout with clean "Cloud Browser" title, green dot URL pill, address bar with navigation buttons and mouse/pointer icons, interactive viewport with floating expand button (`Maximize2`), and bottom caption `"{agent.name} is using the browser. You're watching live."`.
+  - **Rich Grounded Telemetry:** Extracted structured channel and page data (e.g., Gopi Sanatan Sena mission, Sanatana Dharma promotion, theological debates against conversions in Telugu regions, Bhagavad Gita lectures) so the AI agent directly answers user questions with verified facts.
+- [x] Fixed **Empty State Scrollability in Agent Chat**: Switched message container to `overflow-hidden` when `messages.length === 0` and centered the welcome prompt and default tool pills cleanly with Flexbox, completely removing the pale blue scrollbar track on the empty state.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
