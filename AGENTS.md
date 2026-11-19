@@ -285,6 +285,19 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Streamlined header: removed Search input and Notification bell, retaining clean ThemeToggle and UserAvatar.
 - [x] Integrated TaskDeck brand `/favicon.svg` in sidebar branding, eliminating random Lucide icons.
 - [x] Fixed collapsed sidebar layout: every icon (app logo, dashboard selector, navigation, create agent, agent avatars, settings, user profile) is now uniformly sized (40x40px), centered horizontally, and never clipped or cut off.
+- [x] Configured AI Agent inference & orchestration layer using **Puter.js AI services** (`puter.ai.chat`), defaulting to **`google/gemini-2.5-flash`** (`lib/ai/providers/puter-provider.ts`).
+- [x] Architected model-agnostic BYOK provider interface (`lib/ai/providers/byok-provider.ts`, `lib/ai/providers/provider-registry.ts`) seamlessly supporting Anthropic Claude 3.7/3.5, OpenAI GPT-4o, Codex, Cursor AI, Ollama, and custom endpoints.
+- [x] Defined authoritative Agent System Prompt (`lib/ai/prompts.ts`) enforcing 4-stage analytical reasoning (Plan → Reason → Verify → Synthesize), tool safety boundaries, and widget recommendation criteria.
+- [x] Built external tool adapters for **Gmail**, **Notion**, and **Slack** (`lib/ai/tools/`), with automated read queries and mandatory explicit user confirmation cards for all external write actions (sending emails, posting Slack messages, writing Notion pages).
+- [x] Built headless **Cloud Browser** telemetry session (`lib/ai/browser/cloud-browser-session.ts`) with navigation, DOM inspection, and console log telemetry.
+- [x] Wired live **Agent Workspace Chat UI** (`components/agent-workspace.tsx`) to `AgentOrchestrator` with streaming/async responses, interactive tool approval cards, and dynamic Cloud Browser telemetry.
+- [x] Cleaned up **Agent Workspace Chat UI**: removed hardcoded mock chat messages (now starts fresh with a clean agent welcome / empty state), removed static `google/gemini-2.5-flash (Puter.js)` badge and UI labels from the chat header, input placeholder (`Type a message to {agent.name}...`), typing indicator, and instructions card, while keeping the background Puter.js inference intact.
+- [x] Added **Default Built-in Tools (Zero Configuration)**:
+  - **Web Search (`web_search`):** Live internet search and research without requiring any API keys or OAuth setup.
+  - **AI Agent Network (`delegate_to_agent`):** Multi-agent peer collaboration and task delegation across specialized agent roles (Research Specialist, Code Architect, Data & Metrics Analyst, Content Writer, Task Auditor).
+  - **Calculator (`calculator`):** Safe formula and math evaluation for financial metrics (ARR/MRR, percentages, growth rates).
+  - **Date & Time (`system_datetime`):** Accurate local & global calendar, timezone, and ISO timestamps.
+  - **UI Integration:** Rendered Default Basic Tools badge list in Agent Configuration and interactive quick-start suggestion pills in the chat empty state.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
