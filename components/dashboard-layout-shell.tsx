@@ -45,7 +45,7 @@ const COLOR_OPTIONS = [
 ];
 
 const MODEL_OPTIONS = [
-  { id: "Kimi", name: "Kimi", desc: "Moonshot Kimi AI" },
+  { id: "google/gemini-2.5-flash", name: "Gemini 2.5 Flash", desc: "Puter.js AI Default" },
   { id: "Claude 3.7 Sonnet", name: "Claude 3.7 Sonnet", desc: "Anthropic BYOK" },
   { id: "Claude 3.5 Sonnet", name: "Claude 3.5 Sonnet", desc: "Anthropic BYOK" },
   { id: "ChatGPT (GPT-4o)", name: "ChatGPT (GPT-4o)", desc: "OpenAI BYOK" },
@@ -82,7 +82,7 @@ export function DashboardLayoutShell({ children }: { children: React.ReactNode }
   const [agentName, setAgentName] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>("robot");
   const [selectedColor, setSelectedColor] = useState("#2563EB");
-  const [selectedModel, setSelectedModel] = useState("Kimi");
+  const [selectedModel, setSelectedModel] = useState("google/gemini-2.5-flash");
   const [instructions, setInstructions] = useState("");
   const [creatingAgent, setCreatingAgent] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function DashboardLayoutShell({ children }: { children: React.ReactNode }
       setAgentName("");
       setSelectedAvatar("robot");
       setSelectedColor("#2563EB");
-      setSelectedModel("Kimi");
+      setSelectedModel("google/gemini-2.5-flash");
       setInstructions("");
       setShowCreateAgentModal(false);
 
