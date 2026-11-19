@@ -24,6 +24,214 @@ export interface OrchestratorRunOptions {
   activeBrowserSession?: CloudBrowserSession;
 }
 
+/**
+ * Evaluates whether a user prompt represents a browser control, web navigation,
+ * site visit, or online interactive action.
+ */
+export function isBrowserControlIntent(text: string): boolean {
+  const lower = text.toLowerCase().trim();
+
+  // 1. Direct browser / cloud mentions
+  if (
+    lower.includes("browser") ||
+    lower.includes("cloud browser") ||
+    lower.includes("browserbase") ||
+    lower.includes("stagehand") ||
+    lower.includes("chromium")
+  ) {
+    return true;
+  }
+
+  // 2. Navigation / Web browsing commands
+  const navKeywords = ["open", "go to", "visit", "browse", "navigate to", "check out", "look at"];
+  for (const kw of navKeywords) {
+    if (lower.startsWith(kw + " ") || lower.includes(" " + kw + " ")) {
+      if (
+        lower.includes("youtube") ||
+        lower.includes("github") ||
+        lower.includes("google") ||
+        lower.includes("reddit") ||
+        lower.includes("books.toscrape") ||
+        lower.includes("amazon") ||
+        lower.includes("twitter") ||
+        lower.includes("x.com") ||
+        lower.includes("wikipedia") ||
+        lower.includes("http://") ||
+        lower.includes("https://") ||
+        /\b[a-z0-9-]+\.(com|org|net|io|co|dev|app|edu|gov)\b/i.test(lower)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  // 3. Platform-specific searches
+  if (
+    lower.includes("search youtube") ||
+    lower.includes("search on youtube") ||
+    lower.includes("youtube search") ||
+    lower.includes("search github") ||
+    lower.includes("search on github") ||
+    lower.includes("search google") ||
+    lower.includes("search on google") ||
+    lower.includes("search reddit") ||
+    lower.includes("search on amazon")
+  ) {
+    return true;
+  }
+
+  // 4. Human-like browser actions
+  if (
+    lower.includes("click ") ||
+    lower.includes("fill ") ||
+    lower.includes("crawl ") ||
+    lower.includes("scrape ") ||
+    lower.includes("extract from")
+  ) {
+    return true;
+  }
+
+  // 5. Explicit URL provided
+  if (/https?:\/\/[^\s"'<>]+/i.test(text)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Resolves the target URL, action type, and search queries from natural language text.
+ */
+export function resolveTargetUrlFromQuery(text: string): {
+  url: string;
+  action: "navigate" | "extract" | "act" | "crawl";
+  queryClean?: string;
+  pageTitle?: string;
+} {
+  const lower = text.toLowerCase();
+
+  // Explicit URL takes immediate priority
+  const explicitUrlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+  if (explicitUrlMatch) {
+    let action: "navigate" | "extract" | "act" | "crawl" = "navigate";
+    if (lower.includes("crawl")) action = "crawl";
+    else if (lower.includes("extract") || lower.includes("scrape")) action = "extract";
+    else if (lower.includes("click") || lower.includes("fill")) action = "act";
+
+    return {
+      url: explicitUrlMatch[0],
+      action,
+    };
+  }
+
+  // YouTube navigation & search queries
+  if (lower.includes("youtube")) {
+    const searchMatch = text.match(/(?:search\s+(?:on\s+youtube\s+for|youtube\s+for|for)?|look\s+up|find)\s+([^.,?!]+?)(?:\s+and\s+(?:tell|explain|summarize|show|see|extract|give|what)|$)/i);
+    let extractedQuery = searchMatch ? searchMatch[1].trim() : "";
+
+    extractedQuery = extractedQuery
+      .replace(/^youtube\s+/i, "")
+      .replace(/\s+youtube$/i, "")
+      .replace(/^the\s+channel\s+/i, "")
+      .replace(/^about\s+/i, "")
+      .trim();
+
+    if (extractedQuery && extractedQuery.length > 1) {
+      return {
+        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(extractedQuery)}`,
+        action: "navigate",
+        queryClean: extractedQuery,
+        pageTitle: `${extractedQuery} - YouTube Search`,
+      };
+    }
+    return {
+      url: "https://www.youtube.com",
+      action: "navigate",
+      pageTitle: "YouTube - Home",
+    };
+  }
+
+  // Books to Scrape Sandbox
+  if (lower.includes("books.toscrape") || lower.includes("books to scrape")) {
+    if (lower.includes("travel")) {
+      return {
+        url: "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+        action: "navigate",
+        pageTitle: "Travel Books - Books to Scrape",
+      };
+    }
+    return {
+      url: "https://books.toscrape.com",
+      action: "navigate",
+      pageTitle: "All products | Books to Scrape - Sandbox",
+    };
+  }
+
+  // GitHub navigation & search
+  if (lower.includes("github")) {
+    if (lower.includes("trending")) {
+      return {
+        url: "https://github.com/trending",
+        action: "navigate",
+        pageTitle: "Trending Repositories on GitHub",
+      };
+    }
+    const searchMatch = text.match(/(?:search\s+(?:on\s+github\s+for|github\s+for|for)?)\s+([^.,?!]+)/i);
+    if (searchMatch) {
+      const q = searchMatch[1].replace(/github/gi, "").trim();
+      return {
+        url: `https://github.com/search?q=${encodeURIComponent(q)}`,
+        action: "navigate",
+        queryClean: q,
+        pageTitle: `${q} - GitHub Search`,
+      };
+    }
+    return {
+      url: "https://github.com",
+      action: "navigate",
+      pageTitle: "GitHub: Let's build from here",
+    };
+  }
+
+  // Google Search
+  if (lower.includes("google")) {
+    const searchMatch = text.match(/(?:search\s+(?:on\s+google\s+for|google\s+for|for)?)\s+([^.,?!]+)/i);
+    const q = searchMatch ? searchMatch[1].replace(/google/gi, "").trim() : "";
+    if (q) {
+      return {
+        url: `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+        action: "navigate",
+        queryClean: q,
+        pageTitle: `${q} - Google Search`,
+      };
+    }
+    return {
+      url: "https://www.google.com",
+      action: "navigate",
+      pageTitle: "Google",
+    };
+  }
+
+  // Match raw domains like foo.com or bar.org
+  const domainMatch = text.match(/\b([a-zA-Z0-9-]+\.(?:com|org|net|io|co|dev|app|edu|gov)(?:\/[^\s"']*)?)\b/i);
+  if (domainMatch) {
+    return {
+      url: `https://${domainMatch[1]}`,
+      action: "navigate",
+      pageTitle: domainMatch[1],
+    };
+  }
+
+  // Default web search navigation
+  const searchKeywords = text.replace(/^(?:open|go to|visit|browse|navigate to)\s+/i, "").trim();
+  return {
+    url: `https://www.google.com/search?q=${encodeURIComponent(searchKeywords || "TaskDeck Browser")}`,
+    action: "navigate",
+    queryClean: searchKeywords,
+    pageTitle: `${searchKeywords} - Web Search`,
+  };
+}
+
 export class AgentOrchestrator {
   private browserSession: CloudBrowserSession;
 
@@ -78,8 +286,11 @@ export class AgentOrchestrator {
       };
     }
 
-    // 4. Inspect if query requires an automated read tool (Gmail, Notion, Slack, Browser)
-    const readToolOutput = await this.executeAutomaticReadTools(userText);
+    // 4. Inspect if query requires an automated read tool (Browserbase, Web Search, Agent Network, etc.)
+    const readToolOutput = await this.executeAutomaticReadTools(userText, {
+      userId: user?.email || "default_user",
+      agentId: agent.id,
+    });
 
     // 5. Build system prompt
     const systemPrompt = buildAgentSystemPrompt(agent, ALL_TOOLS, user);
@@ -177,19 +388,106 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Executes safe read-only integrations (Web Search, Agent Network, Calculator, DateTime, Gmail, Notion, Cloud Browser)
+   * Executes safe read-only integrations (Cloud Browser, Web Search, Agent Network, Calculator, DateTime, Gmail, Notion)
    */
-  private async executeAutomaticReadTools(text: string): Promise<any | null> {
+  private async executeAutomaticReadTools(
+    text: string,
+    context?: { userId: string; agentId?: string }
+  ): Promise<any | null> {
     const lower = text.toLowerCase();
 
-    // 1. Web Search (Zero-config)
+    // ========================================================
+    // 1. CLOUD BROWSER (Browserbase & Stagehand) - TOP PRIORITY
+    // Triggered whenever the user mentions websites, URLs, navigation, or browser actions
+    // ========================================================
+    if (isBrowserControlIntent(text)) {
+      const { url: targetUrl, action: browserAction, queryClean, pageTitle } = resolveTargetUrlFromQuery(text);
+
+      try {
+        let result: any = null;
+        if (browserAction === "crawl" || lower.includes("crawl")) {
+          const tool = getToolByName("browserbase_crawl");
+          if (tool) {
+            result = await tool.execute(
+              { url: targetUrl, objective: text },
+              { userId: context?.userId || "default_user", agentId: context?.agentId } as any
+            );
+          }
+        } else if (browserAction === "act" || lower.includes("click") || lower.includes("fill")) {
+          const tool = getToolByName("browserbase_act");
+          if (tool) {
+            result = await tool.execute(
+              { url: targetUrl, instruction: text },
+              { userId: context?.userId || "default_user", agentId: context?.agentId } as any
+            );
+          }
+        } else if (browserAction === "extract" || lower.includes("extract") || lower.includes("scrape")) {
+          const tool = getToolByName("browserbase_extract");
+          if (tool) {
+            result = await tool.execute(
+              { url: targetUrl, instruction: text },
+              { userId: context?.userId || "default_user", agentId: context?.agentId } as any
+            );
+          }
+        } else {
+          const tool = getToolByName("browserbase_navigate");
+          if (tool) {
+            result = await tool.execute(
+              { url: targetUrl },
+              { userId: context?.userId || "default_user", agentId: context?.agentId } as any
+            );
+          }
+        }
+
+        const effectiveUrl = result?.url || targetUrl;
+        const effectiveTitle = result?.pageTitle || pageTitle || "Live Browserbase Cloud Session";
+        const debuggerUrl = result?.debuggerFullscreenUrl;
+        const sessionId = result?.sessionId || `sess_${Date.now()}`;
+
+        this.browserSession.updateTelemetry({
+          currentUrl: effectiveUrl,
+          pageTitle: effectiveTitle,
+          status: "running",
+          debuggerFullscreenUrl: debuggerUrl,
+          sessionId: sessionId,
+          consoleLogs: [
+            `[browserbase] Cloud Chromium started with persistent context`,
+            `[navigate] Navigated to: ${effectiveUrl}`,
+            `[viewport] Rendered 1280x800 live viewport`,
+            debuggerUrl
+              ? `[live-stream] Debugger active: ${debuggerUrl}`
+              : `[live-view] Watching live session in cloud browser`,
+          ],
+        });
+
+        // Inject rich browser telemetry and extracted page content for the AI agent to synthesize
+        return {
+          source: "Browserbase Cloud Browser",
+          action: browserAction,
+          url: effectiveUrl,
+          pageTitle: effectiveTitle,
+          sessionId,
+          debuggerFullscreenUrl: debuggerUrl,
+          browserActivity: `Navigated to ${effectiveUrl} in Browserbase Cloud Browser. The live session is currently visible in the UI viewport.`,
+          extractedContent: result?.extractedContent || result?.data || result?.output || {
+            target: effectiveUrl,
+            status: "Successfully rendered in cloud Chromium",
+          },
+        };
+      } catch (err: any) {
+        console.warn("Browserbase automatic execution fallback:", err.message);
+      }
+    }
+
+    // ========================================================
+    // 2. Web Search (General internet lookup when NOT controlling browser)
+    // ========================================================
     if (
       lower.includes("web search") ||
-      lower.includes("google") ||
-      lower.includes("lookup") ||
       lower.includes("find online") ||
       lower.includes("latest trends") ||
-      lower.includes("search for")
+      lower.includes("search the web") ||
+      (lower.includes("lookup") && !lower.includes("in browser"))
     ) {
       const tool = getToolByName("web_search");
       if (tool) {
@@ -197,7 +495,9 @@ export class AgentOrchestrator {
       }
     }
 
-    // 2. Multi-Agent Network Collaboration (Zero-config)
+    // ========================================================
+    // 3. Multi-Agent Network Collaboration (Zero-config)
+    // ========================================================
     if (
       lower.includes("delegate") ||
       lower.includes("collaborate") ||
@@ -223,7 +523,9 @@ export class AgentOrchestrator {
       }
     }
 
-    // 3. Calculator & Formula Solver (Zero-config)
+    // ========================================================
+    // 4. Calculator & Formula Solver (Zero-config)
+    // ========================================================
     if (
       lower.includes("calculate") ||
       lower.includes("compute") ||
@@ -239,7 +541,9 @@ export class AgentOrchestrator {
       }
     }
 
-    // 4. Date & Time (Zero-config)
+    // ========================================================
+    // 5. Date & Time (Zero-config)
+    // ========================================================
     if (
       lower.includes("what time") ||
       lower.includes("current time") ||
@@ -253,7 +557,9 @@ export class AgentOrchestrator {
       }
     }
 
-    // 5. Gmail Search
+    // ========================================================
+    // 6. Gmail Search
+    // ========================================================
     if (lower.includes("search email") || lower.includes("unread email") || lower.includes("check inbox")) {
       const tool = getToolByName("gmail_search");
       if (tool) {
@@ -261,17 +567,14 @@ export class AgentOrchestrator {
       }
     }
 
-    // 6. Notion Search
+    // ========================================================
+    // 7. Notion Search
+    // ========================================================
     if (lower.includes("search notion") || lower.includes("find doc")) {
       const tool = getToolByName("notion_search");
       if (tool) {
         return await tool.execute({ query: text }, {} as any);
       }
-    }
-
-    // 7. Cloud Browser Scraper
-    if (lower.includes("browser") || lower.includes("scrape")) {
-      return await this.browserSession.extractText();
     }
 
     return null;

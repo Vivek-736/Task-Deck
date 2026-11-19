@@ -168,13 +168,19 @@ export type BrowserActionType =
   | "screenshot"
   | "extract_dom"
   | "extract_text"
-  | "wait";
+  | "wait"
+  | "act"
+  | "observe"
+  | "extract"
+  | "crawl"
+  | "scroll";
 
 export interface BrowserAction {
   type: BrowserActionType;
   url?: string;
   selector?: string;
   text?: string;
+  instruction?: string;
   timeoutMs?: number;
 }
 
@@ -190,10 +196,21 @@ export interface CloudBrowserTelemetry {
   sessionId: string;
   currentUrl: string;
   pageTitle: string;
-  status: "idle" | "navigating" | "scraping" | "ready" | "error";
+  status: "idle" | "navigating" | "scraping" | "ready" | "error" | "running" | "completed";
   screenshotUrl?: string;
+  debuggerUrl?: string;
+  debuggerFullscreenUrl?: string;
+  contextId?: string;
   consoleLogs: string[];
   lastUpdated: string;
+}
+
+export interface BrowserbaseSessionConfig {
+  apiKey?: string;
+  projectId?: string;
+  contextId?: string;
+  persist?: boolean;
+  maxTurns?: number;
 }
 
 // ============================================================================
@@ -212,13 +229,15 @@ export interface AgentProfile {
 }
 
 export interface AgentExecutionContext {
-  agent: AgentProfile;
-  user: {
+  agent?: AgentProfile;
+  user?: {
     id?: string;
     name?: string | null;
     email: string;
   };
+  userId?: string;
+  agentId?: string;
   browserSession?: CloudBrowserTelemetry;
-  availableTools: ToolDefinition[];
-  modelConfig: ModelConfig;
+  availableTools?: ToolDefinition[];
+  modelConfig?: ModelConfig;
 }
