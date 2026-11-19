@@ -279,6 +279,12 @@ BETTER_AUTH_URL=http://localhost:3000
 - [x] Removed unnecessary mock agents from the sidebar; now strictly rendering real agents saved in PostgreSQL database via `/api/agents`.
 - [x] Built dynamic Agent ID page route (`app/dashboard/[id]/page.tsx` and alias `app/agent/[id]/page.tsx`) with single-agent REST API handler (`app/api/agents/[id]/route.ts`) to fetch and load agents by ID directly from the database.
 - [x] Integrated agent creation redirection so creating a new agent in the dialog immediately navigates to its dedicated `/dashboard/[id]` page.
+- [x] Built bulletproof **UserAvatar** component (`components/user-avatar.tsx`) with URL sanitization, `onError` fallback handling, and uppercase initial badge, fixing broken image icons across Chat UI, header, and sidebar.
+- [x] Fixed sidebar navigation double-loading / flickering: restructured `/dashboard` to use persistent layout (`app/dashboard/layout.tsx` + `components/dashboard-context.tsx`) so the sidebar, header, and agent memory persist across routes with instant client transitions.
+- [x] Removed scrollability on dashboard empty state: fitted blueprint dashed canvas edge-to-edge with `h-full w-full overflow-hidden`.
+- [x] Streamlined header: removed Search input and Notification bell, retaining clean ThemeToggle and UserAvatar.
+- [x] Integrated TaskDeck brand `/favicon.svg` in sidebar branding, eliminating random Lucide icons.
+- [x] Fixed collapsed sidebar layout: every icon (app logo, dashboard selector, navigation, create agent, agent avatars, settings, user profile) is now uniformly sized (40x40px), centered horizontally, and never clipped or cut off.
 
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.

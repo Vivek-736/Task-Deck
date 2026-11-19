@@ -1,18 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AgentAvatar, AvatarId } from "@/components/agent-avatar";
-import { AgentWorkspace } from "@/components/agent-workspace";
+import { UserAvatar } from "@/components/user-avatar";
+import { useDashboard } from "@/components/dashboard-context";
 import {
   LayoutGrid,
   Home,
   Plus,
-  Search,
-  Bell,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,50 +19,13 @@ import {
   Check,
   LogOut,
   Bot,
-  User as UserIcon,
   UserRound,
-  Layers,
-  BarChart3,
-  PieChart,
-  TrendingUp,
-  Megaphone,
-  Briefcase,
-  Code2,
   Loader2,
   X,
   Palette,
   FileText,
   ImageIcon,
 } from "lucide-react";
-
-export interface UserProfile {
-  id: string;
-  name?: string | null;
-  email: string;
-  image?: string | null;
-  provider?: string;
-  createdAt?: string;
-}
-
-export interface DashboardRecord {
-  id: string;
-  name: string;
-  color: string;
-  icon: string;
-  template: string;
-  createdAt: string;
-}
-
-export interface AgentRecord {
-  id: string;
-  name: string;
-  avatar?: string | null;
-  color?: string | null;
-  model?: string;
-  provider?: string;
-  systemPrompt?: string | null;
-  status?: string;
-}
 
 const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
   { id: "robot", label: "Robot" },
@@ -93,30 +55,28 @@ const MODEL_OPTIONS = [
   { id: "Platform Default", name: "Platform Default", desc: "Built-in AI Assistant" },
 ];
 
-interface DashboardShellProps {
-  initialAgentId?: string | null;
-}
-
-export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
+export function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Authentication & Data state
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [dashboardsList, setDashboardsList] = useState<DashboardRecord[]>([]);
-  const [activeDashboard, setActiveDashboard] = useState<DashboardRecord | null>(null);
-  const [agentsList, setAgentsList] = useState<AgentRecord[]>([]);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(initialAgentId);
-  const [singleAgentData, setSingleAgentData] = useState<AgentRecord | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingAgent, setLoadingAgent] = useState(false);
+  const {
+    user,
+    dashboardsList,
+    activeDashboard,
+    setActiveDashboard,
+    agentsList,
+    loading,
+    isCollapsed,
+    setIsCollapsed,
+    showCreateAgentModal,
+    setShowCreateAgentModal,
+    handleSignOut,
+    createAgent,
+  } = useDashboard();
 
-  // Layout & UI interactive states
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  // Layout UI states
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showCreateAgentModal, setShowCreateAgentModal] = useState(false);
 
   // Agent Creation Dialog state
   const [agentName, setAgentName] = useState("");
@@ -130,10 +90,14 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Update selectedAgentId if initialAgentId prop changes
-  useEffect(() => {
-    setSelectedAgentId(initialAgentId);
-  }, [initialAgentId]);
+  // Determine active agent ID from URL route
+  const currentAgentId = pathname.startsWith("/dashboard/")
+    ? pathname.replace("/dashboard/", "")
+    : null;
+
+  const currentAgent = currentAgentId
+    ? agentsList.find((a) => a.id === currentAgentId)
+    : null;
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -149,109 +113,8 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch session, dashboards, and database agents
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const token = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
-        const headers: Record<string, string> = {};
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-
-        // 1. Validate session
-        const sessionRes = await fetch("/api/auth/session", { headers });
-        const sessionData = await sessionRes.json();
-
-        if (sessionData.authenticated && sessionData.user) {
-          setUser(sessionData.user);
-
-          // 2. Fetch dashboards
-          const dashRes = await fetch("/api/dashboards", { headers });
-          if (dashRes.ok) {
-            const dashData = await dashRes.json();
-            const list: DashboardRecord[] = dashData.dashboards || [];
-
-            // If user has NO dashboards, route to /create-dashboard
-            if (list.length === 0) {
-              router.replace("/create-dashboard");
-              return;
-            }
-
-            setDashboardsList(list);
-            setActiveDashboard(list[0]);
-          }
-
-          // 3. Fetch user's real saved agents from the database (no mockup agents)
-          const agentRes = await fetch("/api/agents", { headers });
-          if (agentRes.ok) {
-            const agentData = await agentRes.json();
-            setAgentsList(agentData.agents || []);
-          }
-        } else {
-          router.replace("/sign-in");
-          return;
-        }
-      } catch (err) {
-        console.error("Dashboard initialization error:", err);
-        router.replace("/sign-in");
-        return;
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadData();
-  }, [router]);
-
-  // Load specific agent from database if an agent ID is selected
-  useEffect(() => {
-    if (!selectedAgentId) {
-      setSingleAgentData(null);
-      return;
-    }
-
-    // First check if already in loaded agentsList
-    const foundInList = agentsList.find((a) => a.id === selectedAgentId);
-    if (foundInList) {
-      setSingleAgentData(foundInList);
-      return;
-    }
-
-    // Otherwise fetch directly from /api/agents/[id]
-    async function fetchAgentById() {
-      setLoadingAgent(true);
-      try {
-        const token = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
-        const headers: Record<string, string> = {};
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-
-        const res = await fetch(`/api/agents/${selectedAgentId}`, { headers });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.agent) {
-            setSingleAgentData(data.agent);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to fetch agent by ID:", err);
-      } finally {
-        setLoadingAgent(false);
-      }
-    }
-
-    fetchAgentById();
-  }, [selectedAgentId, agentsList]);
-
-  // Handle Sign Out
-  const handleSignOut = async () => {
-    try {
-      await fetch("/api/auth/session", { method: "POST" });
-    } catch (_) {}
-    localStorage.removeItem("taskdeck_token");
-    router.push("/sign-in");
-  };
-
   // Handle Create AI Agent Submission
-  const handleCreateAgent = async (e: React.FormEvent) => {
+  const handleCreateAgentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!agentName.trim()) {
       setCreateError("Please enter an agent name");
@@ -262,29 +125,13 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
     setCreateError(null);
 
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch("/api/agents", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          name: agentName.trim(),
-          avatar: selectedAvatar,
-          color: selectedColor,
-          model: selectedModel,
-          systemPrompt: instructions.trim() || null,
-        }),
+      const created = await createAgent({
+        name: agentName.trim(),
+        avatar: selectedAvatar,
+        color: selectedColor,
+        model: selectedModel,
+        systemPrompt: instructions.trim() || null,
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create agent");
-      }
-
-      // Immediately prepend newly created agent to sidebar agents list
-      setAgentsList((prev) => [data.agent, ...prev]);
 
       // Reset form fields and close modal
       setAgentName("");
@@ -294,8 +141,8 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
       setInstructions("");
       setShowCreateAgentModal(false);
 
-      // Navigate to the newly created agent's dedicated /id page!
-      router.push(`/dashboard/${data.agent.id}`);
+      // Navigate smoothly to the newly created agent page
+      router.push(`/dashboard/${created.id}`);
     } catch (err: any) {
       console.error("Agent creation failed:", err);
       setCreateError(err.message || "Failed to create agent");
@@ -303,12 +150,6 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
       setCreatingAgent(false);
     }
   };
-
-  // Active agent object: from singleAgentData or matching item in agentsList
-  const activeAgent =
-    singleAgentData ||
-    agentsList.find((a) => a.id === selectedAgentId) ||
-    null;
 
   if (loading) {
     return (
@@ -331,20 +172,28 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
       {/* 1. LEFT COLLAPSIBLE SIDEBAR                              */}
       {/* ======================================================== */}
       <aside
-        className={`relative flex flex-col border-r border-border bg-card transition-all duration-300 ease-in-out ${
+        className={`relative flex flex-col border-r border-border bg-card transition-all duration-300 ease-in-out shrink-0 ${
           isCollapsed ? "w-16" : "w-64"
         }`}
       >
-        {/* Top App Branding */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
+        {/* Top App Branding with Favicon */}
+        <div
+          className={`flex h-16 shrink-0 items-center border-b border-border ${
+            isCollapsed ? "justify-center px-0" : "px-4 justify-start"
+          }`}
+        >
           <Link
             href="/dashboard"
-            onClick={() => setSelectedAgentId(null)}
-            className="flex items-center gap-2.5 overflow-hidden"
+            className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5"} overflow-hidden`}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-blue-600 to-indigo-600 shadow-md shadow-blue-500/20">
-              <Layers className="h-5 w-5 text-white" />
-            </div>
+            <Image
+              src="/favicon.svg"
+              alt="TaskDeck"
+              width={34}
+              height={34}
+              priority
+              className="h-8.5 w-8.5 shrink-0 rounded-xl shadow-xs"
+            />
             {!isCollapsed && (
               <span className="text-base font-bold tracking-tight text-foreground">
                 TaskDeck
@@ -354,21 +203,23 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
         </div>
 
         {/* Dashboard Dropdown Selector */}
-        <div className="border-b border-border p-3">
-          <div className="relative" ref={dropdownRef}>
+        <div className={`border-b border-border ${isCollapsed ? "p-2 flex justify-center" : "p-3"}`}>
+          <div className="relative w-full flex justify-center" ref={dropdownRef}>
             <button
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-background p-2 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted ${
-                isCollapsed ? "px-2" : "px-3"
+              className={`flex cursor-pointer items-center rounded-xl border border-border bg-background transition-colors hover:bg-muted ${
+                isCollapsed
+                  ? "h-10 w-10 justify-center p-0"
+                  : "w-full justify-between gap-2 px-3 py-2 text-xs font-semibold text-foreground shadow-2xs"
               }`}
               title={activeDashboard ? activeDashboard.name : "Select Dashboard"}
             >
               <div className="flex items-center gap-2 truncate">
                 <div
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white text-[10px]"
+                  className="flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-lg text-white text-[10px]"
                   style={{ backgroundColor: activeDashboard?.color || "#2563EB" }}
                 >
-                  <LayoutGrid className="h-3 w-3" />
+                  <LayoutGrid className="h-3.5 w-3.5" />
                 </div>
                 {!isCollapsed && (
                   <span className="truncate">
@@ -422,39 +273,42 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
         </div>
 
         {/* Navigation & Action Options */}
-        <div className="space-y-1.5 px-3 pt-2">
+        <div className={`space-y-1.5 pt-2.5 ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {/* Dashboard Navigation Option */}
           <Link
             href="/dashboard"
-            onClick={() => setSelectedAgentId(null)}
-            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
-              isCollapsed ? "justify-center px-0" : ""
+            className={`flex cursor-pointer items-center transition-all ${
+              isCollapsed
+                ? "h-10 w-10 justify-center rounded-xl p-0"
+                : "w-full gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold"
             } ${
-              selectedAgentId === null
+              pathname === "/dashboard"
                 ? "bg-blue-50 text-blue-600 shadow-xs dark:bg-blue-950/60 dark:text-blue-300 font-bold"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
             title="Dashboard"
           >
-            <Home className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+            <Home className="h-4.5 w-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
             {!isCollapsed && <span>Dashboard</span>}
           </Link>
 
           {/* + Create AI Agent Bot Button */}
           <button
             onClick={() => setShowCreateAgentModal(true)}
-            className={`flex w-full cursor-pointer items-center gap-2 rounded-xl border border-blue-200/90 bg-blue-50/40 py-2 text-xs font-semibold text-blue-700 transition-all hover:border-blue-400 hover:bg-blue-50 hover:shadow-xs active:scale-[0.99] dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300 ${
-              isCollapsed ? "justify-center px-0" : "px-3"
+            className={`flex cursor-pointer items-center border border-blue-200/90 bg-blue-50/40 text-blue-700 transition-all hover:border-blue-400 hover:bg-blue-50 hover:shadow-xs active:scale-[0.99] dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300 ${
+              isCollapsed
+                ? "h-10 w-10 justify-center rounded-xl p-0"
+                : "w-full gap-2 rounded-xl px-3 py-2 text-xs font-semibold"
             }`}
-            title="Create AI Agent Bot"
+            title="Create AI Agent"
           >
-            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <Plus className="h-4 w-4 shrink-0" />
             {!isCollapsed && <span className="truncate">Create AI Agent</span>}
           </button>
         </div>
 
-        {/* AI Agents List Section (Rendered from Database ONLY) */}
-        <div className="mt-5 flex-1 overflow-y-auto px-3">
+        {/* AI Agents List Section (From Database Only) */}
+        <div className={`mt-4 flex-1 overflow-y-auto ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {!isCollapsed && (
             <div className="flex items-center justify-between px-1 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
               <span>AI Agents</span>
@@ -464,17 +318,18 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
             </div>
           )}
 
-          <div className="mt-2 space-y-1">
+          <div className={`mt-2 space-y-1.5 ${isCollapsed ? "w-full flex flex-col items-center" : ""}`}>
             {agentsList.length > 0 ? (
               agentsList.map((agent) => {
-                const isSelected = selectedAgentId === agent.id;
+                const isSelected = currentAgentId === agent.id;
                 return (
                   <Link
                     key={agent.id}
                     href={`/dashboard/${agent.id}`}
-                    onClick={() => setSelectedAgentId(agent.id)}
-                    className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors ${
-                      isCollapsed ? "justify-center px-0" : ""
+                    className={`group flex cursor-pointer items-center transition-colors ${
+                      isCollapsed
+                        ? "h-10 w-10 justify-center rounded-xl p-0"
+                        : "w-full gap-2.5 rounded-xl px-2.5 py-1.5 text-xs"
                     } ${
                       isSelected
                         ? "bg-blue-50 text-blue-600 font-semibold shadow-xs dark:bg-blue-950/60 dark:text-blue-300"
@@ -491,7 +346,7 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
                       <AgentAvatar
                         avatar={agent.avatar || "robot"}
                         color={agent.color || "#2563EB"}
-                        className="h-4 w-4"
+                        className="h-4.5 w-4.5"
                       />
                     </div>
                     {!isCollapsed && (
@@ -505,12 +360,12 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
             ) : (
               /* Nicely Designed Empty State for AI Agents */
               <div
-                className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 p-4 text-center ${
-                  isCollapsed ? "p-2" : "p-4"
+                className={`flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 text-center ${
+                  isCollapsed ? "h-10 w-10 p-0" : "p-4"
                 }`}
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
-                  <Bot className="h-4 w-4" />
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+                  <Bot className="h-3.5 w-3.5" />
                 </div>
                 {!isCollapsed && (
                   <>
@@ -533,42 +388,38 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
         </div>
 
         {/* Bottom Section: Settings & User Avatar */}
-        <div className="border-t border-border p-3 space-y-1">
+        <div className={`border-t border-border ${isCollapsed ? "p-2 flex flex-col items-center space-y-1.5" : "p-3 space-y-1"}`}>
           {/* Settings option */}
           <Link
             href="#settings"
-            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors ${
-              isCollapsed ? "justify-center px-0" : ""
+            className={`flex cursor-pointer items-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors ${
+              isCollapsed
+                ? "h-10 w-10 justify-center rounded-xl p-0"
+                : "w-full gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium"
             }`}
             title="Settings"
           >
-            <Settings className="h-4 w-4 shrink-0" />
+            <Settings className="h-4.5 w-4.5 shrink-0" />
             {!isCollapsed && <span>Settings</span>}
           </Link>
 
-          {/* User Profile Footer */}
-          <div className="relative pt-1" ref={userMenuRef}>
-            <div
+          {/* User Profile Footer with Bulletproof UserAvatar */}
+          <div className="relative w-full flex justify-center" ref={userMenuRef}>
+            <button
+              type="button"
               onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl p-1.5 hover:bg-muted transition-colors ${
-                isCollapsed ? "justify-center" : ""
+              className={`flex cursor-pointer items-center rounded-xl hover:bg-muted transition-colors ${
+                isCollapsed
+                  ? "h-10 w-10 justify-center p-0"
+                  : "w-full gap-2.5 p-1.5"
               }`}
               title={user.name || user.email}
             >
-              {user.image ? (
-                <Image
-                  src={user.image}
-                  alt={user.name || "User Avatar"}
-                  width={28}
-                  height={28}
-                  unoptimized
-                  className="h-7 w-7 shrink-0 rounded-full object-cover"
-                />
-              ) : (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white uppercase shadow-xs">
-                  {user.name?.[0] || user.email[0]}
-                </div>
-              )}
+              <UserAvatar
+                user={user}
+                className="h-7 w-7 text-[11px] shrink-0"
+                size={28}
+              />
               {!isCollapsed && (
                 <div className="truncate text-left">
                   <p className="text-xs font-semibold text-foreground truncate leading-tight">
@@ -579,7 +430,7 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
                   </p>
                 </div>
               )}
-            </div>
+            </button>
 
             {/* User Dropdown Menu */}
             {isUserMenuOpen && (
@@ -602,9 +453,9 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
       </aside>
 
       {/* ======================================================== */}
-      {/* 2. RIGHT SIDE: HEADER & MAIN WORKSPACE                   */}
+      {/* 2. RIGHT SIDE: HEADER & DYNAMIC CONTENT VIEW             */}
       {/* ======================================================== */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         {/* Right Header */}
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/60 px-4 sm:px-6 backdrop-blur-md">
           {/* Left: Collapse Button & View Title / Selected Agent */}
@@ -620,23 +471,24 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
                 <PanelLeftClose className="h-4 w-4" />
               )}
             </button>
-            {selectedAgentId && activeAgent ? (
+
+            {currentAgent ? (
               <div className="flex items-center gap-2.5">
                 <div
                   className="flex h-8 w-8 items-center justify-center rounded-xl border shadow-2xs"
                   style={{
-                    borderColor: `${activeAgent.color || "#2563EB"}40`,
-                    backgroundColor: `${activeAgent.color || "#2563EB"}15`,
+                    borderColor: `${currentAgent.color || "#2563EB"}40`,
+                    backgroundColor: `${currentAgent.color || "#2563EB"}15`,
                   }}
                 >
                   <AgentAvatar
-                    avatar={activeAgent.avatar || "robot"}
-                    color={activeAgent.color || "#2563EB"}
+                    avatar={currentAgent.avatar || "robot"}
+                    color={currentAgent.color || "#2563EB"}
                     className="h-4.5 w-4.5"
                   />
                 </div>
                 <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                  {activeAgent.name}
+                  {currentAgent.name}
                 </h1>
               </div>
             ) : (
@@ -646,153 +498,22 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
             )}
           </div>
 
-          {/* Right Header Controls: Search, ThemeToggle, Notification, Avatar */}
+          {/* Right Header Controls: ThemeToggle & UserAvatar (Search & Notifications removed) */}
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Search Input Bar */}
-            <div className="relative hidden sm:block w-48 lg:w-64">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search..."
-                className="w-full rounded-full border border-border bg-background py-1.5 pl-8 pr-3 text-xs text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-              />
-            </div>
-
-            {/* Theme Toggle Button */}
             <ThemeToggle />
-
-            {/* Notification Bell Icon */}
-            <button
-              className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-blue-600 ring-2 ring-background" />
-            </button>
-
-            {/* User Avatar in Header */}
-            <div className="flex items-center">
-              {user.image ? (
-                <Image
-                  src={user.image}
-                  alt={user.name || "User Avatar"}
-                  width={30}
-                  height={30}
-                  unoptimized
-                  className="h-8 w-8 rounded-full object-cover border border-border shadow-xs"
-                />
-              ) : (
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white shadow-xs">
-                  {user.name?.[0] || user.email[0]}
-                </div>
-              )}
-            </div>
+            <UserAvatar
+              user={user}
+              className="h-8 w-8 text-xs shrink-0"
+              size={32}
+            />
           </div>
         </header>
 
         {/* ======================================================== */}
         {/* 3. MAIN DASHBOARD CONTENT AREA / AGENT WORKSPACE         */}
         {/* ======================================================== */}
-        <main
-          className={`flex-1 ${
-            selectedAgentId && activeAgent
-              ? "overflow-hidden p-3 sm:p-5 lg:p-6"
-              : "overflow-y-auto p-4 sm:p-6 lg:p-8"
-          }`}
-        >
-          {loadingAgent ? (
-            <div className="flex h-full w-full items-center justify-center">
-              <div className="flex flex-col items-center gap-2">
-                <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-                <p className="text-xs text-muted-foreground">Loading agent details...</p>
-              </div>
-            </div>
-          ) : selectedAgentId && activeAgent ? (
-            <AgentWorkspace
-              agent={activeAgent}
-              user={user || { name: "User", email: "user@example.com", image: null }}
-            />
-          ) : selectedAgentId && !activeAgent ? (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <Bot className="h-6 w-6" />
-              </div>
-              <h3 className="text-base font-bold text-foreground">Agent Not Found</h3>
-              <p className="text-xs text-muted-foreground max-w-sm">
-                The agent you requested could not be found or may have been deleted.
-              </p>
-              <Link
-                href="/dashboard"
-                onClick={() => setSelectedAgentId(null)}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700"
-              >
-                Back to Dashboard
-              </Link>
-            </div>
-          ) : (
-            /* Blueprint Canvas Container with Dotted/Subtle Border matching Wireframe */
-            <div className="relative flex min-h-[calc(100vh-8rem)] w-full items-center justify-center rounded-2xl border-2 border-dashed border-border/80 bg-muted/10 p-6 transition-colors dark:bg-muted/5">
-              {/* Visual Empty State Content */}
-              <div className="flex max-w-md flex-col items-center text-center">
-                {/* Clean Modern Window Illustration matching wireframe */}
-                <div className="relative mb-6 w-56 sm:w-64">
-                  {/* Outer Window Frame */}
-                  <div className="overflow-hidden rounded-2xl border-2 border-blue-200/80 bg-card p-3 shadow-xl shadow-blue-500/5 dark:border-blue-900/50">
-                    {/* Traffic Light Dots */}
-                    <div className="mb-2.5 flex items-center gap-1.5 border-b border-border/60 pb-2">
-                      <div className="h-2 w-2 rounded-full bg-blue-300 dark:bg-blue-800" />
-                      <div className="h-2 w-2 rounded-full bg-blue-300 dark:bg-blue-800" />
-                      <div className="h-2 w-2 rounded-full bg-blue-300 dark:bg-blue-800" />
-                    </div>
-
-                    {/* Interior Mockup Blocks */}
-                    <div className="grid grid-cols-12 gap-2">
-                      {/* Left Big Card Block */}
-                      <div className="col-span-7 h-20 rounded-xl bg-blue-100/70 dark:bg-blue-950/50" />
-                      {/* Right Stacked Blocks */}
-                      <div className="col-span-5 flex flex-col justify-between space-y-2">
-                        <div className="h-9 w-full rounded-lg bg-blue-100/60 dark:bg-blue-950/40" />
-                        <div className="h-9 w-full rounded-lg bg-blue-100/60 dark:bg-blue-950/40" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Subtle Horizontal Base Shadow Lines underneath */}
-                  <div className="mx-auto mt-4 h-1.5 w-36 rounded-full bg-blue-200/60 dark:bg-blue-950/60" />
-                  <div className="mx-auto mt-1.5 h-1 w-24 rounded-full bg-blue-100/50 dark:bg-blue-950/30" />
-                </div>
-
-                {/* Headline & Description */}
-                <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                  No widgets added yet.
-                </h2>
-                <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Connect integrations, automate repetitive tasks, or let your AI agent fleet synthesize smart charts and KPI metrics directly onto your deck.
-                </p>
-
-                {/* Action Buttons */}
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    onClick={() => setShowCreateAgentModal(true)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>Create AI Agent</span>
-                  </button>
-
-                  <Link
-                    href="/create-dashboard?new=true"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs sm:text-sm font-semibold text-foreground hover:bg-muted shadow-2xs transition-colors"
-                  >
-                    <Layers className="h-4 w-4 text-blue-600" />
-                    <span>New Dashboard</span>
-                  </Link>
-                </div>
-              </div>
-            </div>
-          )}
+        <main className="flex-1 overflow-hidden p-3 sm:p-5 lg:p-6 flex flex-col">
+          {children}
         </main>
       </div>
 
@@ -847,7 +568,7 @@ export function DashboardShell({ initialAgentId = null }: DashboardShellProps) {
             )}
 
             {/* Form */}
-            <form onSubmit={handleCreateAgent} className="mt-6 space-y-5">
+            <form onSubmit={handleCreateAgentSubmit} className="mt-6 space-y-5">
               {/* Row 1: Agent Name */}
               <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4">
                 <div className="sm:col-span-4 flex items-center gap-2 text-xs font-semibold text-foreground">

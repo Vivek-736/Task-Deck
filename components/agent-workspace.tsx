@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { UserAvatar } from "@/components/user-avatar";
 import {
   MessageSquare,
   Paperclip,
@@ -229,20 +230,11 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
                 {/* User Avatar on Right */}
                 {isUser && (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white text-[11px] font-bold shadow-2xs overflow-hidden">
-                    {user.image ? (
-                      <Image
-                        src={user.image}
-                        alt="User"
-                        width={32}
-                        height={32}
-                        unoptimized
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <User className="h-4 w-4" />
-                    )}
-                  </div>
+                  <UserAvatar
+                    user={user}
+                    className="h-8 w-8 text-[11px] shrink-0"
+                    size={32}
+                  />
                 )}
               </div>
             );
