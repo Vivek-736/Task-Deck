@@ -68,6 +68,19 @@ export const taskRuns = pgTable("task_runs", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const connectedAccounts = pgTable("connected_accounts", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  appSlug: text("app_slug").notNull(), // e.g. "gmail", "slack", "notion", "github"
+  status: text("status").notNull().default("connected"), // "connected", "disconnected"
+  accountIdentifier: text("account_identifier"), // e.g. "user@example.com" or "@username"
+  connectedAccountId: text("connected_account_id"),
+  authConfigId: text("auth_config_id"),
+  metadata: text("metadata"), // JSON string with token, scopes, user profile
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
@@ -80,3 +93,5 @@ export type BrowserContext = typeof browserContexts.$inferSelect;
 export type NewBrowserContext = typeof browserContexts.$inferInsert;
 export type TaskRun = typeof taskRuns.$inferSelect;
 export type NewTaskRun = typeof taskRuns.$inferInsert;
+export type ConnectedAccount = typeof connectedAccounts.$inferSelect;
+export type NewConnectedAccount = typeof connectedAccounts.$inferInsert;

@@ -25,6 +25,7 @@ import {
   Palette,
   FileText,
   ImageIcon,
+  Boxes,
 } from "lucide-react";
 
 const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
@@ -290,6 +291,31 @@ export function DashboardLayoutShell({ children }: { children: React.ReactNode }
           >
             <Home className="h-4.5 w-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
             {!isCollapsed && <span>Dashboard</span>}
+          </Link>
+
+          {/* Apps Navigation Option (Composio Tools) */}
+          <Link
+            href="/dashboard/apps"
+            className={`flex cursor-pointer items-center transition-all ${
+              isCollapsed
+                ? "h-10 w-10 justify-center rounded-xl p-0"
+                : "w-full gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold"
+            } ${
+              pathname.startsWith("/dashboard/apps") || pathname === "/apps"
+                ? "bg-blue-50 text-blue-600 shadow-xs dark:bg-blue-950/60 dark:text-blue-300 font-bold"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            title="Apps & Tools"
+          >
+            <Boxes className="h-4.5 w-4.5 shrink-0 text-blue-600 dark:text-blue-400" />
+            {!isCollapsed && (
+              <div className="flex items-center justify-between w-full">
+                <span>Apps</span>
+                <span className="text-[10px] rounded-full bg-blue-500/10 px-1.5 py-0.5 text-blue-600 dark:text-blue-400 font-medium">
+                  20
+                </span>
+              </div>
+            )}
           </Link>
 
           {/* + Create AI Agent Bot Button */}

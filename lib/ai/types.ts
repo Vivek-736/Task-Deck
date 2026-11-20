@@ -13,6 +13,8 @@ export interface AgentMessage {
   toolCalls?: ToolCall[];
   toolResults?: ToolResult[];
   confirmationRequest?: ToolConfirmationRequest;
+  toolConnectionRequest?: ToolConnectionRequest;
+  toolActionResult?: ToolActionResult;
   meta?: {
     model?: string;
     provider?: string;
@@ -155,6 +157,32 @@ export interface ToolConfirmationRequest {
   actionSummary: string;
   arguments: Record<string, any>;
   status: "pending" | "approved" | "rejected";
+}
+
+export interface ToolConnectionRequest {
+  id: string;
+  appSlug: string;
+  appName: string;
+  appLogo?: string;
+  brandColor?: string;
+  appDescription?: string;
+  category?: string;
+  requiredScopes?: string[];
+  pendingUserQuery: string;
+  targetAction?: string;
+  status: "pending" | "connected" | "failed";
+}
+
+export interface ToolActionResult {
+  id: string;
+  appSlug: string;
+  appName: string;
+  actionName: string;
+  status: "success" | "error";
+  summary: string;
+  details?: Record<string, any>;
+  data?: any;
+  timestamp: string;
 }
 
 // ============================================================================
