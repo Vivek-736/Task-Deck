@@ -81,6 +81,21 @@ export const connectedAccounts = pgTable("connected_accounts", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const messages = pgTable("messages", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  agentId: text("agent_id").references(() => agents.id).notNull(),
+  role: text("role").notNull(), // "user" | "assistant" | "system" | "tool"
+  content: text("content").notNull(),
+  toolCalls: text("tool_calls"), // JSON
+  toolResults: text("tool_results"), // JSON
+  confirmationRequest: text("confirmation_request"), // JSON
+  toolConnectionRequest: text("tool_connection_request"), // JSON
+  toolActionResult: text("tool_action_result"), // JSON
+  meta: text("meta"), // JSON
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
@@ -95,3 +110,5 @@ export type TaskRun = typeof taskRuns.$inferSelect;
 export type NewTaskRun = typeof taskRuns.$inferInsert;
 export type ConnectedAccount = typeof connectedAccounts.$inferSelect;
 export type NewConnectedAccount = typeof connectedAccounts.$inferInsert;
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;

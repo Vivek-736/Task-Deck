@@ -44,6 +44,10 @@ import {
   Maximize2,
   Mouse,
   Pointer,
+  Moon,
+  ArrowUp,
+  Loader2,
+  Power,
 } from "lucide-react";
 
 export interface AgentWorkspaceProps {
@@ -88,22 +92,205 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
     orchestratorRef.current = new AgentOrchestrator();
   }
 
-  // Conversation history state
+  // Conversation history & pagination state
   const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [inputPrompt, setInputPrompt] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [showBrowserModal, setShowBrowserModal] = useState(false);
   const [selectedSchedule, setSelectedSchedule] = useState<ScheduleItem | null>(null);
+  const [isBrowserSleeping, setIsBrowserSleeping] = useState(true);
   const [browserTelemetry, setBrowserTelemetry] = useState<CloudBrowserTelemetry>(
     orchestratorRef.current.getBrowserSession().getTelemetry()
   );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
 
-  // Auto-scroll chat to bottom when new messages arrive
+  // Helper: Persist message into database
+  const persistMessage = async (msg: AgentMessage) => {
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("taskdeck_token")
+          : null;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await fetch(`/api/agents/${agent.id}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          id: msg.id,
+          role: msg.role,
+          content: msg.content,
+          toolCalls: msg.toolCalls,
+          toolResults: msg.toolResults,
+          confirmationRequest: msg.confirmationRequest,
+          toolConnectionRequest: msg.toolConnectionRequest,
+          toolActionResult: msg.toolActionResult,
+          meta: msg.meta,
+          createdAt: msg.createdAt || new Date().toISOString(),
+        }),
+      });
+    } catch (err) {
+      console.error("Failed to persist message:", err);
+    }
+  };
+
+  // Helper: Update message state in database (e.g. action approved/rejected, tool connected)
+  const patchMessageInDb = async (
+    messageId: string,
+    updates: {
+      confirmationRequest?: any;
+      toolConnectionRequest?: any;
+      toolActionResult?: any;
+      content?: string;
+    }
+  ) => {
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("taskdeck_token")
+          : null;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await fetch(`/api/agents/${agent.id}/messages`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          messageId,
+          ...updates,
+        }),
+      });
+    } catch (err) {
+      console.error("Failed to update message in database:", err);
+    }
+  };
+
+  // 1. Initial Load: Fetch latest 10 messages from database for this agent
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    let isMounted = true;
+
+    async function loadChatHistory() {
+      setLoadingHistory(true);
+      try {
+        const token =
+          typeof window !== "undefined"
+            ? localStorage.getItem("taskdeck_token")
+            : null;
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+
+        const res = await fetch(`/api/agents/${agent.id}/messages?limit=10`, {
+          headers,
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted) {
+            const loadedMsgs: AgentMessage[] = data.messages || [];
+            setMessages(loadedMsgs);
+            setHasMoreMessages(Boolean(data.hasMore));
+            setNextCursor(data.nextCursor || null);
+            shouldAutoScrollRef.current = true;
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load chat history:", err);
+      } finally {
+        if (isMounted) {
+          setLoadingHistory(false);
+        }
+      }
+    }
+
+    loadChatHistory();
+    return () => {
+      isMounted = false;
+    };
+  }, [agent.id]);
+
+  // 2. Load More Pagination: Fetch 10 older messages when user scrolls up or clicks "Load More"
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMoreMessages) return;
+
+    const oldestMsg = messages[0];
+    const cursor = oldestMsg?.createdAt || nextCursor;
+    if (!cursor) return;
+
+    setLoadingMore(true);
+    shouldAutoScrollRef.current = false;
+
+    const scrollContainer = chatScrollContainerRef.current;
+    const previousScrollHeight = scrollContainer ? scrollContainer.scrollHeight : 0;
+    const previousScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("taskdeck_token")
+          : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetch(
+        `/api/agents/${agent.id}/messages?limit=10&before=${encodeURIComponent(cursor)}`,
+        { headers }
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        const olderMessages: AgentMessage[] = data.messages || [];
+
+        setMessages((prev) => [...olderMessages, ...prev]);
+        setHasMoreMessages(Boolean(data.hasMore));
+        setNextCursor(data.nextCursor || null);
+
+        // Preserve scroll position so reading isn't interrupted
+        requestAnimationFrame(() => {
+          if (scrollContainer) {
+            const newScrollHeight = scrollContainer.scrollHeight;
+            scrollContainer.scrollTop =
+              previousScrollTop + (newScrollHeight - previousScrollHeight);
+          }
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load older messages:", err);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // Scroll listener: Trigger "Load More" when scrolling to near top
+  const handleChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const container = e.currentTarget;
+    if (
+      container.scrollTop < 40 &&
+      hasMoreMessages &&
+      !loadingMore &&
+      !loadingHistory
+    ) {
+      handleLoadMore();
+    }
+  };
+
+  // Auto-scroll chat to bottom when new messages arrive (unless user is loading older history)
+  useEffect(() => {
+    if (shouldAutoScrollRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [messages, isTyping]);
 
   // Schedule history items matching image
@@ -142,25 +329,29 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
     e.preventDefault();
     if (!inputPrompt.trim() || isTyping) return;
 
+    shouldAutoScrollRef.current = true;
     const userText = inputPrompt.trim();
     const now = new Date();
     const timeString = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-    // 1. Append user message immediately
+    // 1. Append user message immediately & persist to database
     const newUserMsg: AgentMessage = {
       id: `usr_${Date.now()}`,
       role: "user",
       content: userText,
       timestamp: timeString,
+      createdAt: now.toISOString(),
     };
 
     setMessages((prev) => [...prev, newUserMsg]);
     setInputPrompt("");
     setIsTyping(true);
+    persistMessage(newUserMsg);
 
     // If user message is a browser navigation or control request, immediately trigger live UI feedback
     const activeBrowserUrl = browserTelemetry.currentUrl;
     if (isBrowserControlIntent(userText, activeBrowserUrl)) {
+      setIsBrowserSleeping(false);
       const { url: targetUrl, pageTitle } = resolveTargetUrlFromQuery(userText, activeBrowserUrl);
       setBrowserTelemetry((prev) => ({
         ...prev,
@@ -197,8 +388,17 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
         },
       });
 
+      // Wake browser if browser action occurred
+      if (
+        response.toolCalls?.some((t) => t.toolName.startsWith("browser")) ||
+        orchestrator.getBrowserSession().getTelemetry().status === "running"
+      ) {
+        setIsBrowserSleeping(false);
+      }
+
       setMessages((prev) => [...prev, response]);
       setBrowserTelemetry(orchestrator.getBrowserSession().getTelemetry());
+      persistMessage(response);
     } catch (err: any) {
       console.error("Agent execution error:", err);
       const fallbackReply: AgentMessage = {
@@ -206,9 +406,11 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
         role: "assistant",
         content: `I've analyzed your objective: "${userText}".\n\nI initiated a background task and synthesized the results with your dashboard. Let me know if you would like me to compile this into a visual TaskDeck widget!`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        createdAt: new Date().toISOString(),
         meta: { model: defaultModelName, provider: "puter" },
       };
       setMessages((prev) => [...prev, fallbackReply]);
+      persistMessage(fallbackReply);
     } finally {
       setIsTyping(false);
     }
@@ -216,12 +418,13 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
   // Handle User Confirmation for External Write Actions (Gmail, Slack, Notion)
   const handleApproveAction = async (msgId: string, req: ToolConfirmationRequest) => {
+    shouldAutoScrollRef.current = true;
     setIsTyping(true);
     try {
       const orchestrator = orchestratorRef.current!;
       await orchestrator.executeConfirmedAction(req);
 
-      // Update message state
+      // Update message state locally and in DB
       setMessages((prev) =>
         prev.map((m) =>
           m.id === msgId
@@ -232,8 +435,11 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
             : m
         )
       );
+      patchMessageInDb(msgId, {
+        confirmationRequest: { ...req, status: "approved" },
+      });
 
-      // Append confirmation receipt
+      // Append confirmation receipt & persist to database
       const receiptMsg: AgentMessage = {
         id: `agt_receipt_${Date.now()}`,
         role: "assistant",
@@ -241,10 +447,12 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
           req.arguments.to || req.arguments.channel || req.arguments.title || "External Service"
         }\n- **Status:** Completed via TaskDeck Integration Layer.`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        createdAt: new Date().toISOString(),
         meta: { model: defaultModelName, provider: "puter" },
       };
 
       setMessages((prev) => [...prev, receiptMsg]);
+      persistMessage(receiptMsg);
     } catch (err: any) {
       console.error("Action execution failed:", err);
     } finally {
@@ -253,6 +461,7 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
   };
 
   const handleRejectAction = (msgId: string, req: ToolConfirmationRequest) => {
+    shouldAutoScrollRef.current = true;
     setMessages((prev) =>
       prev.map((m) =>
         m.id === msgId
@@ -263,19 +472,25 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
           : m
       )
     );
+    patchMessageInDb(msgId, {
+      confirmationRequest: { ...req, status: "rejected" },
+    });
 
     const cancelMsg: AgentMessage = {
       id: `agt_cancel_${Date.now()}`,
       role: "assistant",
       content: `🛑 Action **${req.actionTitle}** was cancelled. No external changes were made.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdAt: new Date().toISOString(),
       meta: { model: defaultModelName, provider: "puter" },
     };
 
     setMessages((prev) => [...prev, cancelMsg]);
+    persistMessage(cancelMsg);
   };
 
   const handleToolConnected = (msgId: string, actionResult?: any) => {
+    shouldAutoScrollRef.current = true;
     // 1. Mark the connection request card as connected
     setMessages((prev) =>
       prev.map((m) =>
@@ -290,6 +505,9 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
           : m
       )
     );
+    patchMessageInDb(msgId, {
+      toolConnectionRequest: { status: "connected" },
+    });
 
     // 2. If the action was automatically executed after connecting, append the structured action result card!
     if (actionResult && actionResult.success) {
@@ -299,6 +517,7 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
         role: "assistant",
         content: actionResult.summary,
         timestamp: timeStr,
+        createdAt: new Date().toISOString(),
         toolActionResult: {
           id: `res_${actionResult.appSlug}_${Date.now()}`,
           appSlug: actionResult.appSlug,
@@ -314,6 +533,7 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
       };
 
       setMessages((prev) => [...prev, resultMsg]);
+      persistMessage(resultMsg);
     }
   };
 
@@ -338,13 +558,22 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
         {/* Message Stream */}
         <div
+          ref={chatScrollContainerRef}
+          onScroll={handleChatScroll}
           className={`flex-1 ${
-            messages.length === 0
+            loadingHistory || messages.length === 0
               ? "overflow-hidden flex items-center justify-center p-4 sm:p-6"
               : "overflow-y-auto p-4 sm:p-6 space-y-5"
           }`}
         >
-          {messages.length === 0 ? (
+          {loadingHistory ? (
+            <div className="flex flex-col items-center justify-center text-center p-6 space-y-3">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+              <p className="text-xs text-muted-foreground font-medium">
+                Loading conversation history...
+              </p>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex w-full flex-col items-center justify-center text-center max-w-lg">
               <div
                 className="flex h-16 w-16 items-center justify-center rounded-2xl border shadow-xs mb-3.5"
@@ -437,7 +666,40 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
               </div>
             </div>
           ) : (
-            messages.map((msg) => {
+            <>
+              {/* Load More Button at Top */}
+              {hasMoreMessages && (
+                <div className="flex justify-center pt-1 pb-2">
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-muted/60 px-3.5 py-1 text-xs font-medium text-foreground hover:bg-muted hover:border-primary/50 transition-all active:scale-95 disabled:opacity-50 shadow-2xs"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
+                        <span>Loading earlier messages...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUp className="h-3 w-3 text-blue-500" />
+                        <span>Load previous messages (10)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {!hasMoreMessages && messages.length >= 10 && (
+                <div className="flex justify-center pt-1 pb-1">
+                  <span className="text-[11px] text-muted-foreground/60 font-medium">
+                    — Beginning of conversation —
+                  </span>
+                </div>
+              )}
+
+              {messages.map((msg) => {
             const isUser = msg.role === "user";
 
             return (
@@ -567,7 +829,9 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
                 )}
               </div>
             );
-          }))}
+          })}
+            </>
+          )}
 
           {/* Typing Indicator */}
           {isTyping && (
@@ -675,75 +939,6 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
             </div>
           </div>
 
-          {/* Default Basic Tools (Zero-Config) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Default Basic Tools
-              </span>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">
-                Built-in
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2 py-1 text-[11px] font-medium text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-                <Search className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                Web Search
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-purple-200/80 bg-purple-50/60 px-2 py-1 text-[11px] font-medium text-purple-700 dark:border-purple-900/60 dark:bg-purple-950/40 dark:text-purple-300">
-                <Bot className="h-3 w-3 text-purple-600 dark:text-purple-400" />
-                AI Agent Network
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-                <Calculator className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                Calculator
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/60 px-2 py-1 text-[11px] font-medium text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-                <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-                Date & Time
-              </span>
-            </div>
-          </div>
-
-          {/* External Integrations */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Composio Integrations
-              </span>
-              <Link
-                href="/dashboard/apps"
-                className="text-[10px] text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium flex items-center gap-0.5 hover:underline"
-              >
-                20+ Apps
-                <ChevronRight className="h-2.5 w-2.5" />
-              </Link>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
-                <Mail className="h-3 w-3 text-red-500" />
-                Gmail
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
-                <Calendar className="h-3 w-3 text-blue-500" />
-                Calendar
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
-                <Share2 className="h-3 w-3 text-purple-500" />
-                Slack
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
-                <FileText className="h-3 w-3 text-slate-800 dark:text-slate-200" />
-                Notion
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-                <Globe className="h-3 w-3 text-blue-600" />
-                Browserbase
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              </span>
-            </div>
-          </div>
-
           {/* Instructions Box */}
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground mb-2">
@@ -764,17 +959,57 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
         {/* SECTION 2: Cloud Browser Card (Matching Image 1 Blueprint) */}
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3">
-          {/* Title */}
-          <div>
+          {/* Title Header with Sleep / Active Indicator & Manual Toggle */}
+          <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-foreground">Cloud Browser</h3>
+            <div className="flex items-center gap-1.5">
+              {isBrowserSleeping ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  <Moon className="h-2.5 w-2.5" />
+                  Sleeping
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Active
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsBrowserSleeping(!isBrowserSleeping)}
+                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                title={isBrowserSleeping ? "Wake Browser" : "Put to Sleep"}
+              >
+                <Power className="h-3 w-3" />
+              </button>
+            </div>
           </div>
 
           {/* Browser Window Frame */}
           <div className="overflow-hidden rounded-xl border border-border bg-background p-2.5 shadow-2xs space-y-2">
-            {/* Top Status Line: Green Dot + Truncated Destination URL */}
-            <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground truncate px-1 pt-0.5">
-              <span className={`h-2 w-2 rounded-full shrink-0 ${browserTelemetry.status === "running" ? "bg-emerald-500 animate-pulse" : "bg-emerald-500"}`} />
-              <span className="truncate">{browserTelemetry.currentUrl}</span>
+            {/* Top Status Line: Green/Amber Dot + Destination URL / Sleep Status */}
+            <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground truncate px-1 pt-0.5">
+              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    isBrowserSleeping
+                      ? "bg-amber-500"
+                      : browserTelemetry.status === "running"
+                      ? "bg-emerald-500 animate-pulse"
+                      : "bg-emerald-500"
+                  }`}
+                />
+                <span className="truncate">
+                  {isBrowserSleeping
+                    ? "Computer sleeping"
+                    : browserTelemetry.currentUrl}
+                </span>
+              </div>
+              {isBrowserSleeping && (
+                <span className="text-[10px] font-sans text-muted-foreground/70 shrink-0">
+                  Power Save
+                </span>
+              )}
             </div>
 
             {/* Address & Navigation Bar */}
@@ -783,12 +1018,19 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
               <div className="flex items-center gap-1 text-muted-foreground shrink-0">
                 <ArrowLeft className="h-3.5 w-3.5 cursor-pointer hover:text-foreground transition-colors" />
                 <ArrowRight className="h-3.5 w-3.5 cursor-pointer hover:text-foreground transition-colors" />
-                <RefreshCw className="h-3 w-3 cursor-pointer hover:text-foreground transition-colors ml-0.5" />
+                <RefreshCw
+                  onClick={() => {
+                    if (isBrowserSleeping) setIsBrowserSleeping(false);
+                  }}
+                  className="h-3 w-3 cursor-pointer hover:text-foreground transition-colors ml-0.5"
+                />
               </div>
 
               {/* URL Address Input Box */}
               <div className="flex-1 min-w-0 rounded-md border border-border/80 bg-muted/30 px-2 py-0.5 text-[11px] font-mono text-foreground truncate shadow-2xs">
-                {browserTelemetry.currentUrl}
+                {isBrowserSleeping
+                  ? "system://sleep-mode"
+                  : browserTelemetry.currentUrl}
               </div>
 
               {/* Mouse & Pointer Icons */}
@@ -798,9 +1040,47 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
               </div>
             </div>
 
-            {/* Viewport: Live Chromium Debugger Stream / High-Fidelity Webpage View */}
+            {/* Viewport: Live Chromium Debugger Stream / High-Fidelity Webpage View / Sleeping State */}
             <div className="relative h-56 w-full overflow-hidden rounded-lg border border-border/80 bg-muted/20">
-              {browserTelemetry.debuggerFullscreenUrl ? (
+              {isBrowserSleeping ? (
+                /* Sleeping State inside Preview Card */
+                <div className="flex h-full w-full flex-col items-center justify-center text-center p-4 bg-muted/10 relative select-none">
+                  {/* Sleep Icon with gentle glow */}
+                  <div className="relative mb-2.5">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-background shadow-xs">
+                      <Moon className="h-5 w-5 text-amber-500 dark:text-amber-400" />
+                    </div>
+                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500/20 text-[9px] font-bold text-amber-600 dark:text-amber-400">
+                      z
+                    </span>
+                  </div>
+
+                  <h4 className="font-bold text-foreground text-xs tracking-tight">
+                    Computer sleeping...
+                  </h4>
+
+                  <p className="mt-1 text-[11px] text-muted-foreground max-w-[210px] leading-relaxed">
+                    Cloud browser is in power-save mode. Ask {agent.name} to visit any website or automate browser tasks to wake it up.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsBrowserSleeping(false);
+                      setBrowserTelemetry((prev) => ({
+                        ...prev,
+                        status: "ready",
+                        currentUrl: "https://www.google.com",
+                        pageTitle: "Google Search",
+                      }));
+                    }}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1 text-[11px] font-medium text-foreground shadow-2xs hover:bg-muted hover:border-primary/50 transition-all active:scale-95 cursor-pointer"
+                  >
+                    <Sparkles className="h-3 w-3 text-blue-500" />
+                    <span>Wake Computer</span>
+                  </button>
+                </div>
+              ) : browserTelemetry.debuggerFullscreenUrl ? (
                 <iframe
                   src={browserTelemetry.debuggerFullscreenUrl}
                   title="Cloud Browser Live Stream"
@@ -936,7 +1216,10 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
               {/* Floating Expand Button (Matching Image 1 Bottom-Right) */}
               <button
                 type="button"
-                onClick={() => setShowBrowserModal(true)}
+                onClick={() => {
+                  if (isBrowserSleeping) setIsBrowserSleeping(false);
+                  setShowBrowserModal(true);
+                }}
                 className="absolute bottom-2 right-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-background/95 text-foreground shadow-md border border-border transition-all hover:scale-105 hover:bg-background"
                 title="View Fullscreen Browser"
               >
@@ -947,7 +1230,9 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
           {/* Caption Below Window (Image 1 Mockup Match) */}
           <p className="text-xs text-muted-foreground pt-0.5">
-            {agent.name} is using the browser. You&apos;re watching live.
+            {isBrowserSleeping
+              ? "Computer is asleep to save resources. Wakes automatically on command."
+              : `${agent.name} is using the browser. You're watching live.`}
           </p>
         </div>
 
