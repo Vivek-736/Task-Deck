@@ -3,6 +3,24 @@
  * Model-agnostic design supporting Puter.js, BYOK providers, Tools, and Cloud Browser.
  */
 
+import {
+  WidgetSize,
+  WidgetDesignOption,
+  WidgetRecommendation,
+  WidgetDesignSelection,
+  WidgetDataPayload,
+  WidgetRecord,
+} from "../widgets/types";
+
+export type {
+  WidgetSize,
+  WidgetDesignOption,
+  WidgetRecommendation,
+  WidgetDesignSelection,
+  WidgetDataPayload,
+  WidgetRecord,
+};
+
 export type MessageRole = "system" | "user" | "assistant" | "tool";
 
 export interface AgentMessage {
@@ -16,11 +34,19 @@ export interface AgentMessage {
   confirmationRequest?: ToolConfirmationRequest;
   toolConnectionRequest?: ToolConnectionRequest;
   toolActionResult?: ToolActionResult;
+  widgetRecommendation?: WidgetRecommendation;
+  widgetDesignSelection?: WidgetDesignSelection;
+  widgetCreatedNotice?: { widgetId: string; title: string; size: WidgetSize };
   meta?: {
     model?: string;
     provider?: string;
     latencyMs?: number;
     tokensUsed?: number;
+    widgetRecommendation?: WidgetRecommendation;
+    widgetDesignSelection?: WidgetDesignSelection;
+    widgetCreatedNotice?: { widgetId: string; title: string; size: WidgetSize };
+    widgetEditApplied?: any;
+    [key: string]: any;
   };
 }
 

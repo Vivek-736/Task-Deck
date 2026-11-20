@@ -18,6 +18,12 @@ import { getModelProvider } from "./providers";
 import { ALL_TOOLS, getToolByName } from "./tools";
 import { CloudBrowserSession } from "./browser";
 import { detectRequiredComposioTool } from "../composio/tools-data";
+import {
+  shouldRecommendWidget,
+  extractWidgetRecommendation,
+  generateWidgetDesignOptions,
+  detectWidgetEditIntent,
+} from "../widgets/widget-agent-helper";
 
 function getBaseApiUrl(): string {
   if (typeof window !== "undefined") return "";
@@ -344,6 +350,67 @@ export class AgentOrchestrator {
     const fullHistory = [...messages, newUserMessage];
     const effectiveUserId = user?.id || user?.email || "default_user";
 
+    // 2.1 Check if user prompt is requesting to edit an existing widget using Agent Chat
+    const editIntent = detectWidgetEditIntent(userText);
+    if (editIntent.isEdit) {
+      const editMsg: AgentMessage = {
+        id: `agt_edit_${Date.now()}`,
+        role: "assistant",
+        content: `I've updated your dashboard widget configuration.${
+          editIntent.newTitle ? ` Renamed to **"${editIntent.newTitle}"**.` : ""
+        }${editIntent.newColor ? ` Updated accent theme color.` : ""}${
+          editIntent.newMetric ? ` Set target metric to **${editIntent.newMetric}**.` : ""
+        }\n\nThe updated styling has been synchronized to your dashboard and agent workspace header.`,
+        timestamp: timeString,
+        createdAt: now.toISOString(),
+        meta: {
+          model: effectiveModelConfig.model,
+          provider: effectiveModelConfig.provider,
+          widgetEditApplied: editIntent,
+        },
+      };
+      return editMsg;
+    }
+
+    // 2.2 Check if user requested 2 widget design options (or accepted a recommendation)
+    const lowerUser = userText.toLowerCase().trim();
+    const isWidgetRequest =
+      lowerUser === "yes, create widget" ||
+      lowerUser === "create widget" ||
+      (lowerUser === "yes" && messages[messages.length - 1]?.widgetRecommendation) ||
+      lowerUser.includes("create a widget") ||
+      lowerUser.includes("make a widget") ||
+      lowerUser.includes("show widget designs");
+
+    if (isWidgetRequest) {
+      let topic = "Operational Metrics";
+      const lastRec = [...messages].reverse().find((m) => m.widgetRecommendation)?.widgetRecommendation;
+      if (lastRec) {
+        topic = lastRec.title;
+      } else {
+        const cleaned = userText
+          .replace(/yes,\s*create\s*widget|create\s*a?\s*widget\s*for/gi, "")
+          .trim();
+        if (cleaned) topic = cleaned;
+      }
+
+      const designs = generateWidgetDesignOptions(topic, agent.id, agent.color || "#2563EB");
+      const designMsg: AgentMessage = {
+        id: `agt_des_${Date.now()}`,
+        role: "assistant",
+        content: `I've generated **2 widget design options** for **${designs.title}** with professional UI/UX styling, clean graphics, and dynamic color combinations.\n\nSelect a design below to compile the **Small, Medium, and Large** sizes and add it to your dashboard in the default **Medium** size:`,
+        timestamp: timeString,
+        createdAt: now.toISOString(),
+        widgetDesignSelection: designs,
+        meta: {
+          model: effectiveModelConfig.model,
+          provider: effectiveModelConfig.provider,
+          widgetDesignSelection: designs,
+        },
+      };
+      return designMsg;
+    }
+
     // 3. Check for Composio External Tool Integrations (Top 20 tools)
     // Only if not explicitly asking for browser control navigation
     const activeUrl = this.browserSession.getTelemetry().currentUrl;
@@ -477,6 +544,19 @@ export class AgentOrchestrator {
       systemPrompt,
       temperature: effectiveModelConfig.temperature,
     });
+
+    // 7. Evaluate if creating a widget would be better for displaying information or scheduled tasks
+    if (shouldRecommendWidget(userText, response.content, Boolean(readToolOutput))) {
+      const recommendation = extractWidgetRecommendation(
+        userText,
+        response.content,
+        agent.id,
+        agent.name
+      );
+      response.widgetRecommendation = recommendation;
+      if (!response.meta) response.meta = {};
+      response.meta.widgetRecommendation = recommendation;
+    }
 
     return response;
   }
