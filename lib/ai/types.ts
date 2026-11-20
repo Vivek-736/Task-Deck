@@ -10,6 +10,7 @@ export interface AgentMessage {
   role: MessageRole;
   content: string;
   timestamp?: string;
+  createdAt?: string;
   toolCalls?: ToolCall[];
   toolResults?: ToolResult[];
   confirmationRequest?: ToolConfirmationRequest;
