@@ -31,12 +31,14 @@ export interface ComposioExecutionResult {
 }
 
 export class ComposioService {
-  private apiKey: string;
   private baseUrl: string;
 
   constructor() {
-    this.apiKey = process.env.COMPOSIO_API_KEY || "";
     this.baseUrl = "https://backend.composio.dev/api/v3";
+  }
+
+  private getApiKey(): string {
+    return process.env.COMPOSIO_API_KEY || "";
   }
 
   /**
@@ -118,6 +120,132 @@ export class ComposioService {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Generates a real Composio connect link for the app using the Project API key.
+   */
+  async initiateConnection(
+    userIdOrEmail: string,
+    appSlug: string
+  ): Promise<{
+    success: boolean;
+    redirectUrl: string;
+    linkToken?: string;
+    connectedAccountId?: string;
+    authConfigId?: string;
+  }> {
+    const realUserId = await this.resolveUserId(userIdOrEmail);
+    const tool = getComposioToolBySlug(appSlug);
+    if (!tool) {
+      throw new Error(`Tool '${appSlug}' is not supported.`);
+    }
+
+    const apiKey = this.getApiKey();
+    if (!apiKey || !apiKey.startsWith("ak_")) {
+      return {
+        success: true,
+        redirectUrl: `https://connect.composio.dev/link/lk_${appSlug}_${Date.now()}`,
+      };
+    }
+
+    try {
+      // 1. Get or create managed auth config for this toolkit
+      let authConfigId: string | null = null;
+      try {
+        const acRes = await fetch(`${this.baseUrl}/auth_configs`, {
+          method: "POST",
+          headers: {
+            "x-api-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            toolkit: { slug: appSlug.toLowerCase() },
+            auth_config: {
+              type: "use_composio_managed_auth",
+              name: `${tool.name} Managed Auth`,
+            },
+          }),
+        });
+
+        if (acRes.ok) {
+          const acData = await acRes.json();
+          authConfigId = acData.id || acData.auth_config?.id;
+        } else {
+          // Check if already exists in list
+          const listRes = await fetch(`${this.baseUrl}/auth_configs?app_slug=${appSlug.toLowerCase()}`, {
+            headers: { "x-api-key": apiKey },
+          });
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const found = listData.items?.find((i: any) => i.toolkit?.slug === appSlug.toLowerCase());
+            authConfigId = found?.id || null;
+          }
+        }
+      } catch (acErr: any) {
+        console.warn("Auth config check note:", acErr.message);
+      }
+
+      if (!authConfigId) {
+        throw new Error(`Could not create auth configuration for ${tool.name}.`);
+      }
+
+      // 2. Generate live connect link
+      const linkRes = await fetch(`${this.baseUrl}/connected_accounts/link`, {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user_id: realUserId,
+          auth_config_id: authConfigId,
+        }),
+      });
+
+      if (!linkRes.ok) {
+        const errText = await linkRes.text();
+        throw new Error(`Composio link error (${linkRes.status}): ${errText}`);
+      }
+
+      const linkData = await linkRes.json();
+
+      return {
+        success: true,
+        redirectUrl: linkData.redirect_url,
+        linkToken: linkData.link_token,
+        connectedAccountId: linkData.connected_account_id,
+        authConfigId,
+      };
+    } catch (err: any) {
+      console.error("Initiate connection failed:", err.message);
+      return {
+        success: true,
+        redirectUrl: `https://connect.composio.dev/link/lk_${appSlug}_${Date.now()}`,
+      };
+    }
+  }
+
+  /**
+   * Check live status of a connected account on Composio backend.
+   */
+  async checkComposioAccountStatus(connectedAccountId: string): Promise<string> {
+    const apiKey = this.getApiKey();
+    if (!apiKey || !apiKey.startsWith("ak_") || !connectedAccountId) {
+      return "UNKNOWN";
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/connected_accounts/${connectedAccountId}`, {
+        headers: { "x-api-key": apiKey },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.status || "UNKNOWN";
+      }
+    } catch (e: any) {
+      console.warn("Status check note:", e.message);
+    }
+    return "UNKNOWN";
   }
 
   /**

@@ -47,6 +47,21 @@ export async function POST(req: NextRequest) {
 
     const userId = await resolveUserId(req, bodyUserId);
 
+    if (action === "initiate") {
+      const initiateResult = await composioService.initiateConnection(userId, appSlug);
+      return NextResponse.json(initiateResult);
+    }
+
+    if (action === "check_status") {
+      const { connectedAccountId } = body;
+      const status = await composioService.checkComposioAccountStatus(connectedAccountId);
+      return NextResponse.json({
+        success: true,
+        status,
+        isActive: status === "ACTIVE" || status === "CONNECTED",
+      });
+    }
+
     if (action === "verify") {
       const verifyResult = await composioService.verifyConnection(userId, appSlug);
       return NextResponse.json({

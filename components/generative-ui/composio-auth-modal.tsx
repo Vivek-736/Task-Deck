@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ComposioToolItem } from "@/lib/composio/tools-data";
 import { renderAppIcon } from "./tool-connection-card";
 import {
@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Loader2,
   Check,
-  Shield,
   ArrowRight,
   Sparkles,
   Lock,
@@ -31,20 +30,105 @@ export function ComposioAuthModal({
   accountIdentifier,
   userId = "default_user",
 }: ComposioAuthModalProps) {
-  const [authStep, setAuthStep] = useState<"ready" | "connecting" | "success">("connecting");
+  const [authStep, setAuthStep] = useState<"connecting" | "ready" | "success">("connecting");
   const [userEmail, setUserEmail] = useState(accountIdentifier || "user@example.com");
-  const [connectLinkId] = useState(() => `lk_${Math.random().toString(36).substring(2, 12)}`);
+  const [connectUrl, setConnectUrl] = useState<string>("");
+  const [connectedAccountId, setConnectedAccountId] = useState<string>("");
+  const [displayAddress, setDisplayAddress] = useState<string>("connect.composio.dev/link/loading...");
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Fetch real Composio connect link when modal opens
   useEffect(() => {
-    if (isOpen) {
-      setAuthStep("connecting");
-      // Simulate real OAuth initiation
-      const timer = setTimeout(() => {
-        // Ready for user confirmation or auto-advancing
-      }, 500);
-      return () => clearTimeout(timer);
+    if (!isOpen) return;
+
+    setAuthStep("connecting");
+
+    let isMounted = true;
+    async function initLink() {
+      try {
+        const res = await fetch("/api/composio/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            appSlug: tool.slug,
+            action: "initiate",
+            userId,
+          }),
+        });
+
+        const data = await res.json();
+        if (isMounted && data.redirectUrl) {
+          setConnectUrl(data.redirectUrl);
+          if (data.connectedAccountId) {
+            setConnectedAccountId(data.connectedAccountId);
+          }
+
+          const cleanUrl = data.redirectUrl.replace(/^https?:\/\//, "");
+          setDisplayAddress(cleanUrl);
+
+          // Automatically launch the real popup window
+          try {
+            window.open(
+              data.redirectUrl,
+              "ComposioAuthWindow",
+              "width=540,height=700,scrollbars=yes,resizable=yes"
+            );
+          } catch {
+            // Popup blocker might block auto-open
+          }
+
+          setAuthStep("ready");
+        }
+      } catch (err) {
+        console.warn("Failed to generate live connect link:", err);
+        if (isMounted) {
+          setDisplayAddress(`connect.composio.dev/link/${tool.slug}`);
+          setAuthStep("ready");
+        }
+      }
     }
-  }, [isOpen]);
+
+    initLink();
+
+    return () => {
+      isMounted = false;
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, [isOpen, tool.slug, userId]);
+
+  // Status Polling when connectedAccountId is available
+  useEffect(() => {
+    if (!isOpen || !connectedAccountId || authStep === "success") return;
+
+    pollIntervalRef.current = setInterval(async () => {
+      try {
+        const res = await fetch("/api/composio/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "check_status",
+            appSlug: tool.slug,
+            connectedAccountId,
+            userId,
+          }),
+        });
+
+        const data = await res.json();
+        if (data.isActive) {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          handleAuthorize();
+        }
+      } catch {}
+    }, 3000);
+
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, [isOpen, connectedAccountId, authStep, tool.slug, userId]);
 
   if (!isOpen) return null;
 
@@ -52,7 +136,7 @@ export function ComposioAuthModal({
     setAuthStep("connecting");
 
     try {
-      // 1. Call connect API
+      // Confirm and persist to database
       const res = await fetch("/api/composio/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -73,7 +157,7 @@ export function ComposioAuthModal({
       setTimeout(() => {
         onSuccess(userEmail);
         onClose();
-      }, 900);
+      }, 800);
     } catch (err) {
       console.error("Authorization error:", err);
       setAuthStep("ready");
@@ -81,9 +165,9 @@ export function ComposioAuthModal({
   };
 
   const handleOpenExternalWindow = () => {
-    const url = `https://dashboard.composio.dev/link/${connectLinkId}?app=${tool.slug}`;
+    const url = connectUrl || `https://connect.composio.dev/link/${tool.slug}`;
     if (typeof window !== "undefined") {
-      window.open(url, "ComposioAuthWindow", "width=520,height=680,scrollbars=yes,resizable=yes");
+      window.open(url, "ComposioAuthWindow", "width=540,height=700,scrollbars=yes,resizable=yes");
     }
   };
 
@@ -114,9 +198,9 @@ export function ComposioAuthModal({
 
           {/* Browser Address Bar */}
           <div className="flex items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-1.5 text-[11px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
             <span className="truncate font-mono text-[10.5px]">
-              dashboard.composio.dev/link/{connectLinkId}
+              {displayAddress}
             </span>
           </div>
 
@@ -162,8 +246,8 @@ export function ComposioAuthModal({
                   {authStep === "connecting" && (
                     <button
                       type="button"
-                      onClick={handleAuthorize}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-700 hover:bg-zinc-800 text-white py-2.5 px-4 text-xs font-semibold shadow transition-all cursor-pointer dark:bg-zinc-700 dark:hover:bg-zinc-600"
+                      disabled
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-700 text-white py-2.5 px-4 text-xs font-semibold shadow opacity-90 cursor-wait dark:bg-zinc-700"
                     >
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       <span>Connecting...</span>
