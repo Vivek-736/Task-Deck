@@ -1,23 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { TOP_20_COMPOSIO_TOOLS, ComposioToolItem } from "@/lib/composio/tools-data";
 import { renderAppIcon } from "@/components/generative-ui/tool-connection-card";
+import { ComposioAuthModal } from "@/components/generative-ui/composio-auth-modal";
 import {
   Search,
-  CheckCircle2,
   Lock,
   ArrowRight,
-  ShieldCheck,
-  ExternalLink,
   Sparkles,
   Loader2,
   X,
-  Filter,
   Check,
   RefreshCw,
   Boxes,
-  Layers,
   ChevronRight,
   Trash2,
 } from "lucide-react";
@@ -161,6 +157,22 @@ export default function AppsPage() {
     } finally {
       setDisconnectingSlug(null);
     }
+  };
+
+  const handleModalSuccess = (identifier?: string) => {
+    if (!activeModalTool) return;
+    setToolsState((prev) =>
+      prev.map((t) =>
+        t.appSlug === activeModalTool.slug
+          ? {
+              ...t,
+              isConnected: true,
+              accountIdentifier: identifier || `${activeModalTool.slug}_account`,
+            }
+          : t
+      )
+    );
+    setActiveModalTool(null);
   };
 
   // Filter tools
@@ -466,150 +478,18 @@ export default function AppsPage() {
       )}
 
       {/* ======================================================== */}
-      {/* CONNECT & DETAILS MODAL DIALOG                           */}
+      {/* COMPOSIO DUAL-WINDOW AUTH POPUP & DETAILS MODAL          */}
       {/* ======================================================== */}
       {activeModalTool && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-border/80 px-6 py-4 bg-muted/20">
-              <div className="flex items-center gap-3">
-                <div
-                  className="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm"
-                  style={{ backgroundColor: activeModalTool.brandColor }}
-                >
-                  {renderAppIcon(activeModalTool.slug, "h-6 w-6")}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-foreground">
-                      {activeModalTool.name}
-                    </h3>
-                    <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
-                      {activeModalTool.category}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Composio MCP Tool Integration
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setActiveModalTool(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-4">
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
-                  About Integration
-                </h4>
-                <p className="text-xs text-foreground/90 leading-relaxed">
-                  {activeModalTool.description}
-                </p>
-              </div>
-
-              {/* Supported Actions */}
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Available Agent Actions
-                </h4>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {activeModalTool.popularActions.map((action, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs text-foreground/90 border border-border/40"
-                    >
-                      <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                      <span className="truncate">{action}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Scopes */}
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  Requested Permissions &amp; Scopes
-                </h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeModalTool.scopes.map((s, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1 rounded-md bg-secondary/80 px-2 py-1 text-[11px] font-mono text-secondary-foreground"
-                    >
-                      <ShieldCheck className="h-3 w-3 text-emerald-500" />
-                      {s.split("/").pop() || s}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Identifier Input */}
-              <div className="space-y-1.5 pt-1">
-                <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                  <span>{activeModalTool.identifierLabel || "Account Email / Username"}</span>
-                  <span className="text-[10px] text-muted-foreground">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder={activeModalTool.identifierPlaceholder || "user@example.com"}
-                  value={identifierInput}
-                  onChange={(e) => setIdentifierInput(e.target.value)}
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-
-              {modalError && (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
-                  {modalError}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between border-t border-border/80 px-6 py-4 bg-muted/20">
-              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                <Lock className="h-3 w-3 text-emerald-500" />
-                TLS 1.3 Encrypted &amp; Sandboxed
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveModalTool(null)}
-                  className="rounded-xl border border-border px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted cursor-pointer"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConnect(activeModalTool)}
-                  disabled={modalLoading}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:opacity-90 active:scale-95 disabled:opacity-60"
-                  style={{ backgroundColor: activeModalTool.brandColor }}
-                >
-                  {modalLoading ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Connecting...
-                    </>
-                  ) : (
-                    <>
-                      <span>Connect with Composio</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ComposioAuthModal
+          tool={activeModalTool}
+          isOpen={Boolean(activeModalTool)}
+          onClose={() => setActiveModalTool(null)}
+          onSuccess={handleModalSuccess}
+          accountIdentifier={
+            toolsState.find((t) => t.appSlug === activeModalTool.slug)?.accountIdentifier || undefined
+          }
+        />
       )}
     </div>
   );

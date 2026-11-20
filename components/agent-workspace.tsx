@@ -460,7 +460,13 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
                 {/* Message Bubble */}
                 <div
-                  className={`relative max-w-[85%] sm:max-w-[75%] rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed shadow-xs transition-all ${
+                  className={`relative rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed shadow-xs transition-all ${
+                    msg.toolConnectionRequest || msg.toolActionResult || msg.confirmationRequest
+                      ? "w-full max-w-full sm:max-w-2xl"
+                      : isUser
+                        ? "max-w-[85%] sm:max-w-[75%]"
+                        : "max-w-[85%] sm:max-w-[80%]"
+                  } ${
                     isUser
                       ? "rounded-br-xs bg-blue-50/80 text-foreground border border-blue-200/80 dark:border-blue-900/60 dark:bg-blue-950/40"
                       : "rounded-bl-xs bg-muted/40 text-foreground border border-border"
