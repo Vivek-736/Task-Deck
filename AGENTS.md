@@ -334,6 +334,18 @@ BETTER_AUTH_URL=http://localhost:3000
   - **Removed Tools Section from Agent Configuration Sidebar:** Streamlined the right sidebar in [components/agent-workspace.tsx](file:///d:/FY_Projects/personal-agent-dashboard/components/agent-workspace.tsx) by removing the "Default Basic Tools" and "Composio Integrations" blocks, leaving a clean Agent Banner and Instructions card.
   - **Always-On Cloud Browser Preview with Sleep Mode:** Browser preview card is permanently visible. When in sleep mode, displays a modern power-saving screen with `"Computer sleeping..."`, Moon icon, standby indicator, and `"Wake Computer"` button. Wakes automatically whenever the user asks the agent to visit a website or execute browser actions.
 
+- [x] Implemented **AI-Driven Widget Creation, Generative Recommendation, 3-Size Compilation & Dual Placement**:
+  - **AI Agent Recommendation Engine (`lib/widgets/widget-agent-helper.ts` & `lib/ai/orchestrator.ts`):** Autonomous analytical detection identifies when creating a widget is ideal for metrics, KPIs, or scheduled tasks. Triggers Generative UI asking: *"Do you want to add a widget for this? I can create a widget and add it to your dashboard."*
+  - **2 Design Options Generative UI (`components/generative-ui/widget-design-selector-card.tsx`):** When accepted, the AI agent generates two distinct, high-fidelity design styles (Option A: Trend Metric Sparkline Card; Option B: Progress / Donut Gauge Breakdown Card) with custom color themes, delta percentages, and live KPI previews.
+  - **3 Responsive Sizes Compiled Behind the Scenes (`Small`, `Medium`, `Large`):** Upon selecting a design, all 3 viewport sizes are pre-compiled and saved. Users can switch between Small (1x1), Medium (2x2 default), and Large (3x2/4x2 expanded) at any time using the on-widget segmented pill (`S | M | L`).
+  - **Dual-Surface Placement (Dashboard + Agent Workspace):**
+    - Added to the active Dashboard in default **Medium** size with responsive grid layout ([components/widgets/dashboard-widgets-grid.tsx](file:///d:/FY_Projects/personal-agent-dashboard/components/widgets/dashboard-widgets-grid.tsx)).
+    - Added at the **top of the AI agent chat session** with smooth **horizontal scrolling** ([components/widgets/agent-widgets-bar.tsx](file:///d:/FY_Projects/personal-agent-dashboard/components/widgets/agent-widgets-bar.tsx)), giving immediate context to conversations.
+    - Full **delete** capability from either surface at any time.
+  - **Automated Scheduled Task Sync (`/api/widgets/sync`):** Live synchronization ensures whenever a scheduled automation or telemetry job runs, new values update in PostgreSQL and reflect in the UI with a live pulsing indicator.
+  - **Chat-Based Widget Editing (`detectWidgetEditIntent`):** Users can edit widgets directly via natural chat with the agent (e.g. *"Edit widget 'Revenue Growth': change color to purple and set target to 95%"*).
+  - **Widget REST API (`/api/widgets` & `/api/widgets/[id]`):** Complete database persistence supporting CRUD operations, size toggling, and telemetry sync.
+
 ### 🟡 In Progress / Next Up
 - [ ] **Drag-and-Drop Dashboard Grid:** Implement draggable canvas for interactive widgets.
 

@@ -111,8 +111,17 @@ export async function GET(
         if (row.toolActionResult)
           toolActionResult = JSON.parse(row.toolActionResult);
       } catch {}
+      let widgetRecommendation = undefined;
+      let widgetDesignSelection = undefined;
+      let widgetCreatedNotice = undefined;
+
       try {
-        if (row.meta) meta = JSON.parse(row.meta);
+        if (row.meta) {
+          meta = JSON.parse(row.meta);
+          if (meta.widgetRecommendation) widgetRecommendation = meta.widgetRecommendation;
+          if (meta.widgetDesignSelection) widgetDesignSelection = meta.widgetDesignSelection;
+          if (meta.widgetCreatedNotice) widgetCreatedNotice = meta.widgetCreatedNotice;
+        }
       } catch {}
 
       return {
@@ -131,6 +140,9 @@ export async function GET(
         confirmationRequest,
         toolConnectionRequest,
         toolActionResult,
+        widgetRecommendation,
+        widgetDesignSelection,
+        widgetCreatedNotice,
         meta,
       };
     });
@@ -172,6 +184,9 @@ export async function POST(
       confirmationRequest,
       toolConnectionRequest,
       toolActionResult,
+      widgetRecommendation,
+      widgetDesignSelection,
+      widgetCreatedNotice,
       meta,
       createdAt,
     } = body;
@@ -198,6 +213,13 @@ export async function POST(
       messageIdInput ||
       `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
+    const mergedMeta = {
+      ...(meta || {}),
+      ...(widgetRecommendation ? { widgetRecommendation } : {}),
+      ...(widgetDesignSelection ? { widgetDesignSelection } : {}),
+      ...(widgetCreatedNotice ? { widgetCreatedNotice } : {}),
+    };
+
     const [createdMessage] = await db
       .insert(messages)
       .values({
@@ -217,7 +239,7 @@ export async function POST(
         toolActionResult: toolActionResult
           ? JSON.stringify(toolActionResult)
           : null,
-        meta: meta ? JSON.stringify(meta) : null,
+        meta: Object.keys(mergedMeta).length > 0 ? JSON.stringify(mergedMeta) : null,
         createdAt: createdAt ? new Date(createdAt) : new Date(),
       })
       .returning();
@@ -253,7 +275,11 @@ export async function PATCH(
       confirmationRequest,
       toolConnectionRequest,
       toolActionResult,
+      widgetRecommendation,
+      widgetDesignSelection,
+      widgetCreatedNotice,
       content,
+      meta,
     } = body;
 
     if (!messageId) {
@@ -281,6 +307,48 @@ export async function PATCH(
     }
     if (content !== undefined) {
       updates.content = content;
+    }
+
+    if (
+      widgetRecommendation !== undefined ||
+      widgetDesignSelection !== undefined ||
+      widgetCreatedNotice !== undefined ||
+      meta !== undefined
+    ) {
+      // Fetch existing meta to merge
+      const [existing] = await db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, messageId),
+            eq(messages.agentId, id),
+            eq(messages.userId, user.id)
+          )
+        )
+        .limit(1);
+
+      let currentMeta: Record<string, any> = {};
+      try {
+        if (existing?.meta) currentMeta = JSON.parse(existing.meta);
+      } catch {}
+
+      if (meta) currentMeta = { ...currentMeta, ...meta };
+      if (widgetRecommendation !== undefined) {
+        currentMeta.widgetRecommendation =
+          typeof widgetRecommendation === "object" && widgetRecommendation !== null
+            ? { ...(currentMeta.widgetRecommendation || {}), ...widgetRecommendation }
+            : widgetRecommendation;
+      }
+      if (widgetDesignSelection !== undefined) {
+        currentMeta.widgetDesignSelection =
+          typeof widgetDesignSelection === "object" && widgetDesignSelection !== null
+            ? { ...(currentMeta.widgetDesignSelection || {}), ...widgetDesignSelection }
+            : widgetDesignSelection;
+      }
+      if (widgetCreatedNotice !== undefined) currentMeta.widgetCreatedNotice = widgetCreatedNotice;
+
+      updates.meta = JSON.stringify(currentMeta);
     }
 
     if (Object.keys(updates).length > 0) {

@@ -2,14 +2,162 @@
 
 export const dynamic = "force-dynamic";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Plus, Layers } from "lucide-react";
+import { Plus, Layers, Loader2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-context";
+import { DashboardWidgetsGrid } from "@/components/widgets/dashboard-widgets-grid";
+import { WidgetRecord, WidgetSize } from "@/lib/widgets/types";
 
 export default function DashboardPage() {
-  const { setShowCreateAgentModal } = useDashboard();
+  const { activeDashboard, setShowCreateAgentModal } = useDashboard();
+  const [widgets, setWidgets] = useState<WidgetRecord[]>([]);
+  const [loadingWidgets, setLoadingWidgets] = useState(true);
 
+  // Fetch widgets for active dashboard
+  const fetchDashboardWidgets = async () => {
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const dashParam = activeDashboard?.id
+        ? `?dashboardId=${encodeURIComponent(activeDashboard.id)}`
+        : "";
+      const res = await fetch(`/api/widgets${dashParam}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setWidgets(data.widgets || []);
+      }
+    } catch (err) {
+      console.error("Failed to load dashboard widgets:", err);
+    } finally {
+      setLoadingWidgets(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDashboardWidgets();
+  }, [activeDashboard?.id]);
+
+  // Handle widget size change
+  const handleSizeChange = async (widgetId: string, size: WidgetSize) => {
+    // Optimistic update
+    setWidgets((prev) =>
+      prev.map((w) =>
+        w.id === widgetId
+          ? {
+              ...w,
+              parsedData: {
+                ...(w.parsedData || {
+                  size,
+                  activeOption: {
+                    id: "option_a",
+                    title: w.title,
+                    style: "metric_trend",
+                    color: "#2563EB",
+                    description: "",
+                  },
+                  sizes: {
+                    small: {},
+                    medium: {},
+                    large: {},
+                  },
+                }),
+                size,
+              },
+            }
+          : w
+      )
+    );
+
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await fetch(`/api/widgets/${widgetId}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ size }),
+      });
+    } catch (err) {
+      console.error("Failed to update widget size:", err);
+    }
+  };
+
+  // Handle widget delete
+  const handleDeleteWidget = async (widgetId: string) => {
+    setWidgets((prev) => prev.filter((w) => w.id !== widgetId));
+
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await fetch(`/api/widgets/${widgetId}`, {
+        method: "DELETE",
+        headers,
+      });
+    } catch (err) {
+      console.error("Failed to delete widget:", err);
+    }
+  };
+
+  // Handle widget sync
+  const handleSyncWidget = async (widgetId: string) => {
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("taskdeck_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await fetch(`/api/widgets/sync`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          widgetId,
+          runtime: `${(Math.random() * 2 + 1).toFixed(1)}s`,
+          recordsExtracted: Math.floor(Math.random() * 30) + 15,
+        }),
+      });
+
+      await fetchDashboardWidgets();
+    } catch (err) {
+      console.error("Failed to sync widget:", err);
+    }
+  };
+
+  if (loadingWidgets) {
+    return (
+      <div className="h-full w-full flex items-center justify-center">
+        <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+          <span>Loading dashboard widgets...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // If widgets exist, render the full interactive grid
+  if (widgets.length > 0) {
+    return (
+      <DashboardWidgetsGrid
+        dashboardName={activeDashboard?.name || "Main Dashboard"}
+        dashboardColor={activeDashboard?.color || "#2563EB"}
+        widgets={widgets}
+        onSizeChange={handleSizeChange}
+        onDelete={handleDeleteWidget}
+        onSync={handleSyncWidget}
+        onCreateAgentClick={() => setShowCreateAgentModal(true)}
+      />
+    );
+  }
+
+  // Otherwise, render blueprint empty state
   return (
     <div className="h-full w-full overflow-hidden flex items-center justify-center">
       {/* Blueprint Canvas Container with Dotted/Subtle Border matching Wireframe */}
