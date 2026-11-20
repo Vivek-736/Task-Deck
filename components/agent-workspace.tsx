@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { UserAvatar } from "@/components/user-avatar";
+import { ToolConnectionCard } from "@/components/generative-ui/tool-connection-card";
+import { ToolActionResultCard } from "@/components/generative-ui/tool-action-result-card";
 import {
   AgentMessage,
   ToolConfirmationRequest,
@@ -54,6 +57,7 @@ export interface AgentWorkspaceProps {
     status?: string;
   };
   user: {
+    id?: string;
     name?: string | null;
     email: string;
     image?: string | null;
@@ -271,6 +275,48 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
     setMessages((prev) => [...prev, cancelMsg]);
   };
 
+  const handleToolConnected = (msgId: string, actionResult?: any) => {
+    // 1. Mark the connection request card as connected
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId && m.toolConnectionRequest
+          ? {
+              ...m,
+              toolConnectionRequest: {
+                ...m.toolConnectionRequest,
+                status: "connected",
+              },
+            }
+          : m
+      )
+    );
+
+    // 2. If the action was automatically executed after connecting, append the structured action result card!
+    if (actionResult && actionResult.success) {
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const resultMsg: AgentMessage = {
+        id: `agt_res_${Date.now()}`,
+        role: "assistant",
+        content: actionResult.summary,
+        timestamp: timeStr,
+        toolActionResult: {
+          id: `res_${actionResult.appSlug}_${Date.now()}`,
+          appSlug: actionResult.appSlug,
+          appName: actionResult.appName,
+          actionName: actionResult.actionName,
+          status: actionResult.success ? "success" : "error",
+          summary: actionResult.summary,
+          details: actionResult.details,
+          data: actionResult.data,
+          timestamp: timeStr,
+        },
+        meta: { model: defaultModelName, provider: "puter" },
+      };
+
+      setMessages((prev) => [...prev, resultMsg]);
+    }
+  };
+
   return (
     <div className="flex h-full w-full flex-col lg:flex-row gap-5 overflow-hidden">
       {/* ======================================================== */}
@@ -356,6 +402,38 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
                   <Globe className="h-3 w-3 text-blue-500" />
                   <span>Browserbase Cloud Action</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setInputPrompt("Send an email to alex@company.com with project updates via Gmail")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-red-200/80 bg-red-50/40 dark:border-red-900/60 dark:bg-red-950/30 px-3 py-1.5 text-[11px] font-medium text-foreground transition-all hover:border-red-500/50 hover:bg-muted"
+                >
+                  <Mail className="h-3 w-3 text-red-500" />
+                  <span>Connect Gmail</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputPrompt("Schedule meeting with Alex on Google Calendar tomorrow at 3 PM")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/40 dark:border-blue-900/60 dark:bg-blue-950/30 px-3 py-1.5 text-[11px] font-medium text-foreground transition-all hover:border-blue-500/50 hover:bg-muted"
+                >
+                  <Calendar className="h-3 w-3 text-blue-500" />
+                  <span>Google Calendar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputPrompt("Post a release announcement to Slack #general")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-purple-200/80 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30 px-3 py-1.5 text-[11px] font-medium text-foreground transition-all hover:border-purple-500/50 hover:bg-muted"
+                >
+                  <Share2 className="h-3 w-3 text-purple-500" />
+                  <span>Slack Dispatch</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputPrompt("Create a page in Notion: Autonomous Agent Architecture")}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-[11px] font-medium text-foreground transition-all hover:border-primary/50 hover:bg-muted"
+                >
+                  <FileText className="h-3 w-3 text-foreground" />
+                  <span>Notion Note</span>
+                </button>
               </div>
             </div>
           ) : (
@@ -389,6 +467,21 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{msg.content}</p>
+
+                  {/* Generative UI: Composio Tool Connection Card */}
+                  {msg.toolConnectionRequest && (
+                    <ToolConnectionCard
+                      request={msg.toolConnectionRequest}
+                      agentName={agent.name}
+                      userId={user?.id || user?.email}
+                      onConnected={(actionResult) => handleToolConnected(msg.id, actionResult)}
+                    />
+                  )}
+
+                  {/* Generative UI: Composio Tool Action Result Card */}
+                  {msg.toolActionResult && (
+                    <ToolActionResultCard result={msg.toolActionResult} />
+                  )}
 
                   {/* Interactive Tool Confirmation Safety Card */}
                   {msg.confirmationRequest && (
@@ -608,25 +701,38 @@ export function AgentWorkspace({ agent, user }: AgentWorkspaceProps) {
 
           {/* External Integrations */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-              External Integrations
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                Composio Integrations
+              </span>
+              <Link
+                href="/dashboard/apps"
+                className="text-[10px] text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium flex items-center gap-0.5 hover:underline"
+              >
+                20+ Apps
+                <ChevronRight className="h-2.5 w-2.5" />
+              </Link>
+            </div>
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
                 <Mail className="h-3 w-3 text-red-500" />
                 Gmail
               </span>
               <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
+                <Calendar className="h-3 w-3 text-blue-500" />
+                Calendar
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
+                <Share2 className="h-3 w-3 text-purple-500" />
+                Slack
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
                 <FileText className="h-3 w-3 text-slate-800 dark:text-slate-200" />
                 Notion
               </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground">
-                <Share2 className="h-3 w-3 text-amber-500" />
-                Slack
-              </span>
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
                 <Globe className="h-3 w-3 text-blue-600" />
-                Browserbase (Stagehand)
+                Browserbase
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               </span>
             </div>

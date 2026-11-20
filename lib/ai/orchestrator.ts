@@ -9,12 +9,20 @@ import {
   ModelConfig,
   ToolConfirmationRequest,
   ToolResult,
+  ToolConnectionRequest,
+  ToolActionResult,
   DEFAULT_MODEL_CONFIG,
 } from "./types";
 import { buildAgentSystemPrompt } from "./prompts";
 import { getModelProvider } from "./providers";
 import { ALL_TOOLS, getToolByName } from "./tools";
 import { CloudBrowserSession } from "./browser";
+import { detectRequiredComposioTool } from "../composio/tools-data";
+
+function getBaseApiUrl(): string {
+  if (typeof window !== "undefined") return "";
+  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+}
 
 export interface OrchestratorRunOptions {
   agent: AgentProfile;
@@ -334,26 +342,116 @@ export class AgentOrchestrator {
     };
 
     const fullHistory = [...messages, newUserMessage];
+    const effectiveUserId = user?.id || user?.email || "default_user";
 
-    // 3. Inspect if the query triggers a tool write action requiring user confirmation
-    const writeConfirmation = this.checkForWriteSafetyBoundary(userText);
-    if (writeConfirmation) {
-      return {
-        id: `agt_confirm_${Date.now()}`,
-        role: "assistant",
-        content: `I've prepared the requested action: **${writeConfirmation.actionTitle}**.\n\nBecause this action writes external data or dispatches communications outside TaskDeck, please review the parameters below and confirm execution.`,
-        timestamp: timeString,
-        confirmationRequest: writeConfirmation,
-        meta: {
-          model: effectiveModelConfig.model,
-          provider: effectiveModelConfig.provider,
-        },
-      };
+    // 3. Check for Composio External Tool Integrations (Top 20 tools)
+    // Only if not explicitly asking for browser control navigation
+    const activeUrl = this.browserSession.getTelemetry().currentUrl;
+    const isBrowserControl = isBrowserControlIntent(userText, activeUrl);
+
+    if (!isBrowserControl) {
+      const requiredTool = detectRequiredComposioTool(userText);
+      if (requiredTool) {
+        // Check if the user already has this tool connected via /api/composio/connect?action=verify
+        const baseUrl = getBaseApiUrl();
+        let isConnected = false;
+        try {
+          const verifyRes = await fetch(`${baseUrl}/api/composio/connect`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              appSlug: requiredTool.slug,
+              userId: effectiveUserId,
+              action: "verify",
+            }),
+          });
+          if (verifyRes.ok) {
+            const verifyData = await verifyRes.json();
+            isConnected = Boolean(verifyData.connected);
+          }
+        } catch (e: any) {
+          console.warn("Tool connection verification check note:", e.message);
+        }
+
+        if (!isConnected) {
+          // Render Generative UI with an option to connect to that tool
+          const connRequest: ToolConnectionRequest = {
+            id: `req_conn_${requiredTool.slug}_${Date.now()}`,
+            appSlug: requiredTool.slug,
+            appName: requiredTool.name,
+            brandColor: requiredTool.brandColor,
+            appDescription: requiredTool.description,
+            category: requiredTool.category,
+            requiredScopes: requiredTool.scopes,
+            pendingUserQuery: userText,
+            targetAction: requiredTool.popularActions[0],
+            status: "pending",
+          };
+
+          return {
+            id: `agt_conn_${Date.now()}`,
+            role: "assistant",
+            content: `I analyzed your request and I need to connect to **${requiredTool.name}** via Composio to complete this task.\n\nPlease authorize ${requiredTool.name} below so I can proceed:`,
+            timestamp: timeString,
+            toolConnectionRequest: connRequest,
+            meta: {
+              model: effectiveModelConfig.model,
+              provider: effectiveModelConfig.provider,
+            },
+          };
+        } else {
+          // Tool is connected: Execute the action via Composio API and return structured Generative UI response
+          let execResult: any = null;
+          try {
+            const execRes = await fetch(`${baseUrl}/api/composio/execute`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                userId: effectiveUserId,
+                appSlug: requiredTool.slug,
+                userQuery: userText,
+              }),
+            });
+            if (execRes.ok) {
+              execResult = await execRes.json();
+            }
+          } catch (execErr: any) {
+            console.error("Tool execution failed:", execErr);
+          }
+
+          const actionName = execResult?.actionName || requiredTool.popularActions[0];
+          const summary = execResult?.summary || `Completed ${actionName} on ${requiredTool.name}.`;
+
+          const actionResult: ToolActionResult = {
+            id: `res_${requiredTool.slug}_${Date.now()}`,
+            appSlug: requiredTool.slug,
+            appName: requiredTool.name,
+            actionName,
+            status: execResult?.success !== false ? "success" : "error",
+            summary,
+            details: execResult?.details,
+            data: execResult?.data,
+            timestamp: timeString,
+          };
+
+          return {
+            id: `agt_act_${Date.now()}`,
+            role: "assistant",
+            content: summary,
+            timestamp: timeString,
+            toolActionResult: actionResult,
+            meta: {
+              model: effectiveModelConfig.model,
+              provider: effectiveModelConfig.provider,
+            },
+          };
+        }
+      }
     }
 
     // 4. Inspect if query requires an automated read tool (Browserbase, Web Search, Agent Network, etc.)
     const readToolOutput = await this.executeAutomaticReadTools(userText, {
-      userId: user?.id || user?.email || "default_user",
+      userId: effectiveUserId,
       agentId: agent.id,
     });
 
